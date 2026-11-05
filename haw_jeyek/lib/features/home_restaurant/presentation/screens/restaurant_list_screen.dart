@@ -1,0 +1,629 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../data/models/promotion_model.dart';
+import '../../data/models/store_model.dart';
+import '../../data/repositories/promotion_repository.dart';
+import '../../data/repositories/store_repository.dart';
+import '../widgets/promo_carousel.dart';
+import 'restaurant_detail_screen.dart';
+
+class RestaurantListScreen extends StatefulWidget {
+  static const String routeName = '/restaurants';
+
+  const RestaurantListScreen({super.key});
+
+  @override
+  State<RestaurantListScreen> createState() => _RestaurantListScreenState();
+}
+
+class _RestaurantListScreenState extends State<RestaurantListScreen> {
+  final StoreRepository _repository = StoreRepository();
+  final PromotionRepository _promotionRepository = PromotionRepository();
+  final TextEditingController _searchController = TextEditingController();
+
+  final List<({String key, String label, IconData icon})> _categories = const [
+    (key: 'all', label: 'Tout', icon: Icons.apps_rounded),
+    (key: 'pizza', label: 'Pizza', icon: Icons.local_pizza_rounded),
+    (key: 'sushi', label: 'Sushi', icon: Icons.rice_bowl_rounded),
+    (key: 'fastfood', label: 'Fast-food', icon: Icons.lunch_dining_rounded),
+    (key: 'dessert', label: 'Dessert', icon: Icons.icecream_rounded),
+    (key: 'drink', label: 'Boissons', icon: Icons.local_drink_rounded),
+  ];
+
+  String _selectedCategory = 'all';
+  List<StoreModel> _stores = const [];
+  Set<String> _storeIdsWithPromo = const {};
+  List<PromotionModel> _carouselPromotions = const [];
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll() async {
+    await Future.wait([
+      _loadStores(),
+      _loadStoreIdsWithPromo(),
+      _loadCarouselPromotions(),
+    ]);
+  }
+
+  Future<void> _loadStores() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final stores = await _repository.fetchNearbyStores(
+        category: _selectedCategory,
+        search: _searchController.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _stores = stores;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadStoreIdsWithPromo() async {
+    try {
+      final ids = await _promotionRepository.fetchStoreIdsWithActivePromo();
+      if (!mounted) return;
+      setState(() => _storeIdsWithPromo = ids);
+    } catch (_) {}
+  }
+
+  Future<void> _loadCarouselPromotions() async {
+    try {
+      final promos = await _promotionRepository.fetchAllActive();
+      if (!mounted) return;
+      setState(() => _carouselPromotions = promos);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: _loadAll,
+          color: AppColors.orangeDark,
+          child: CustomScrollView(
+            slivers: [
+              // ==========================================
+              // 🎯 TOP SECTION (Blanc m3a radius men louta)
+              // ==========================================
+              SliverToBoxAdapter(
+                child: Container(
+                  padding: const EdgeInsets.only(bottom: 20),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(30),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      // ---------- Header ----------
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Livrer à',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textTertiary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    children: const [
+                                      Text(
+                                        'Ma position',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 18,
+                                          color: AppColors.black,
+                                        ),
+                                      ),
+                                      SizedBox(width: 4),
+                                      Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        color: AppColors.black,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: const Icon(
+                                Icons.notifications_none_rounded,
+                                color: AppColors.black,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // ---------- Search ----------
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.bg,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: TextField(
+                            controller: _searchController,
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: (_) => _loadStores(),
+                            decoration: InputDecoration(
+                              hintText: 'Rechercher un plat, un resto...',
+                              hintStyle: const TextStyle(
+                                color: AppColors.textTertiary,
+                                fontSize: 14,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.search_rounded,
+                                color: AppColors.textSecondary,
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 16,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // ---------- Catégories (Style Ronds) ----------
+                      SizedBox(
+                        height: 90,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          itemCount: _categories.length,
+                          separatorBuilder: (_, __) =>
+                          const SizedBox(width: 16),
+                          itemBuilder: (_, i) {
+                            final cat = _categories[i];
+                            final isSelected = cat.key == _selectedCategory;
+                            return GestureDetector(
+                              onTap: () {
+                                setState(() => _selectedCategory = cat.key);
+                                _loadStores();
+                              },
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: 60,
+                                    height: 60,
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? AppColors.yellow
+                                          : AppColors.surface,
+                                      shape: BoxShape.circle,
+                                      boxShadow: isSelected
+                                          ? AppShadow.yellowGlow
+                                          : [],
+                                    ),
+                                    child: Icon(
+                                      cat.icon,
+                                      color: isSelected
+                                          ? AppColors.black
+                                          : AppColors.textSecondary,
+                                      size: 28,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    cat.label,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w900
+                                          : FontWeight.w600,
+                                      color: isSelected
+                                          ? AppColors.black
+                                          : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ==========================================
+              // 🎯 CARROUSEL PROMOTIONS
+              // ==========================================
+              if (_carouselPromotions.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: PromoCarousel(
+                      promotions: _carouselPromotions,
+                      onTap: (promo) {
+                        if (promo.storeId.isNotEmpty) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => RestaurantDetailScreen(
+                                storeId: promo.storeId,
+                                storeName: promo.storeName,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ),
+
+              // ==========================================
+              // 🎯 CONTENU (Liste des restaurants)
+              // ==========================================
+              if (_isLoading)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.orangeDark),
+                  ),
+                )
+              else if (_error != null)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _ErrorView(message: _error!, onRetry: _loadAll),
+                )
+              else if (_stores.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: Text('Aucun restaurant trouvé.')),
+                  )
+                else ...[
+                    // Titre
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                        child: Row(
+                          children: [
+                            const Text(
+                              'Restaurants populaires',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '${_stores.length} résultats',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textTertiary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Liste Verticale (Grandes Cartes)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
+                      sliver: SliverList.builder(
+                        itemCount: _stores.length,
+                        itemBuilder: (_, i) {
+                          final store = _stores[i];
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 20),
+                            child: _ModernStoreCard(
+                              store: store,
+                              hasPromo: _storeIdsWithPromo.contains(store.id),
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => RestaurantDetailScreen(
+                                      storeId: store.id,
+                                      storeName: store.name,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 🎯 CARTE RESTAURANT MODERNE (Vertical)
+// ==========================================
+class _ModernStoreCard extends StatelessWidget {
+  final StoreModel store;
+  final bool hasPromo;
+  final VoidCallback onTap;
+
+  const _ModernStoreCard({
+    required this.store,
+    required this.hasPromo,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          boxShadow: AppShadow.soft,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // --- Image avec Badges ---
+            Stack(
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  height: 160,
+                  child: store.image.isEmpty
+                      ? Container(
+                    color: AppColors.surface,
+                    child: const Icon(Icons.restaurant_rounded, size: 50, color: AppColors.textTertiary),
+                  )
+                      : Image.network(
+                    store.image,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(color: AppColors.surface),
+                  ),
+                ),
+
+                // Badge PROMO
+                if (hasPromo)
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.brandGradient,
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: AppShadow.soft,
+                      ),
+                      child: const Text(
+                        'PROMO',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Badge Ouvert / Fermé
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: store.isOpen == false ? AppColors.danger : AppColors.success,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      store.isOpen == false ? 'FERMÉ' : 'OUVERT',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Dégradé noir en bas de l'image pour bien lire
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.transparent, Colors.black.withOpacity(0.4)],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // --- Infos Restaurant ---
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Nom + Note
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          store.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 17,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.yellow.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.star_rounded, size: 16, color: AppColors.orangeDark),
+                            const SizedBox(width: 4),
+                            Text(
+                              store.rating.toStringAsFixed(1),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13,
+                                color: AppColors.orangeDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+
+                  // Catégorie
+                  Text(
+                    store.category,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Temps + Frais
+                  Row(
+                    children: [
+                      _infoChip(Icons.access_time_rounded, '${store.deliveryTimeMin} min'),
+                      const SizedBox(width: 8),
+                      _infoChip(Icons.delivery_dining_rounded, '${store.deliveryFee.toStringAsFixed(1)} DT'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _infoChip(IconData icon, String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 14, color: AppColors.textPrimary),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorView extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _ErrorView({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline_rounded, size: 52, color: AppColors.danger),
+            const SizedBox(height: 12),
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: onRetry,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(160, 48),
+                backgroundColor: AppColors.black,
+              ),
+              child: const Text('Réessayer'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

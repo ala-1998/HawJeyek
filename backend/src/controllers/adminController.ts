@@ -1,0 +1,594 @@
+import type { Request, Response } from 'express';
+import { Types } from 'mongoose';
+
+import { User } from '../models/User';
+import { Order, OrderStatus } from '../models/Order';
+import { Store } from '../models/Store';
+import { MenuItem } from '../models/MenuItem';
+import type { AuthedRequest } from '../types/auth';
+
+const STORE_TYPES = [
+  'restaurant',
+  'bakery',
+  'pharmacy',
+  'greengrocer',
+  'shop',
+  'supermarket',
+] as const;
+
+function isAdmin(req: Request): boolean {
+  const user = (req as AuthedRequest).user;
+  return !!user && user.role === 'admin';
+}
+
+// ---------- GET /api/admin/stats ----------
+
+export const getAdminStats = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const now = new Date();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const [
+      totalUsers,
+      totalClients,
+      totalCouriers,
+      totalMerchants,
+      totalStores,
+      totalItems,
+      totalOrders,
+      revenueAgg,
+      todayAgg,
+      monthlyAgg,
+    ] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ role: 'client' }),
+      User.countDocuments({ role: 'courier' }),
+      User.countDocuments({ role: 'merchant' }),
+      Store.countDocuments(),
+      MenuItem.countDocuments(),
+      Order.countDocuments(),
+      Order.aggregate<{ _id: null; total: number }>([
+        { $match: { status: OrderStatus.DELIVERED } },
+        { $group: { _id: null, total: { $sum: '$total' } } },
+      ]),
+      Order.aggregate<{ _id: null; count: number; revenue: number }>([
+        {
+          $match: {
+            status: OrderStatus.DELIVERED,
+            updatedAt: { $gte: startOfDay },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            revenue: { $sum: '$total' },
+          },
+        },
+      ]),
+      Order.aggregate<{ _id: null; count: number; revenue: number }>([
+        {
+          $match: {
+            status: OrderStatus.DELIVERED,
+            updatedAt: { $gte: monthAgo },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            revenue: { $sum: '$total' },
+          },
+        },
+      ]),
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        users: {
+          total: totalUsers,
+          clients: totalClients,
+          couriers: totalCouriers,
+          merchants: totalMerchants,
+        },
+        stores: totalStores,
+        items: totalItems,
+        orders: {
+          total: totalOrders,
+          today: todayAgg[0]?.count ?? 0,
+          month: monthlyAgg[0]?.count ?? 0,
+        },
+        revenue: {
+          total: Math.round((revenueAgg[0]?.total ?? 0) * 100) / 100,
+          today: Math.round((todayAgg[0]?.revenue ?? 0) * 100) / 100,
+          month: Math.round((monthlyAgg[0]?.revenue ?? 0) * 100) / 100,
+        },
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- GET /api/admin/users ----------
+
+export const listUsers = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { role, search, limit = '100' } = req.query as {
+      role?: string;
+      search?: string;
+      limit?: string;
+    };
+
+    const filter: any = {};
+    if (role && role !== 'all') filter.role = role;
+    if (search) {
+      filter.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+        { phone: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const users = await User.find(filter)
+      .select('-password')
+      .sort({ createdAt: -1 })
+      .limit(Math.min(parseInt(limit, 10), 500));
+
+    res.json({ success: true, count: users.length, data: users });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- DELETE /api/admin/users/:id ----------
+
+export const deleteUser = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+
+    const me = (req as AuthedRequest).user;
+    if (me?.id === id) {
+      res.status(400).json({
+        success: false,
+        message: 'Vous ne pouvez pas vous supprimer vous-même.',
+      });
+      return;
+    }
+
+    const deleted = await User.findByIdAndDelete(id);
+    if (!deleted) {
+      res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
+      return;
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- PATCH /api/admin/users/:id/role ----------
+
+export const updateUserRole = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const { role } = req.body as {
+      role?: 'client' | 'courier' | 'merchant' | 'admin';
+    };
+
+    if (!role || !['client', 'courier', 'merchant', 'admin'].includes(role)) {
+      res.status(400).json({ success: false, message: 'Rôle invalide.' });
+      return;
+    }
+
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      id,
+      { role },
+      { new: true },
+    ).select('-password');
+
+    if (!updated) {
+      res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
+      return;
+    }
+
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- GET /api/admin/stores ----------
+
+export const listAllStores = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { type, search, limit = '200' } = req.query as {
+      type?: string;
+      search?: string;
+      limit?: string;
+    };
+
+    // ✅ Cast direct en any pour éviter les conflits Mongoose/TS
+    const filter: any = {};
+    if (type && type !== 'all' && STORE_TYPES.includes(type as any)) {
+      filter.type = type;
+    }
+    if (search) filter.name = { $regex: search, $options: 'i' };
+
+    const stores = await Store.find(filter as any)
+      .populate('ownerId', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(Math.min(parseInt(limit, 10), 500));
+
+    res.json({ success: true, count: stores.length, data: stores });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- POST /api/admin/stores ----------
+
+export const createStore = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const {
+      name,
+      description,
+      image,
+      category,
+      type,
+      address,
+      phone,
+      lat,
+      lng,
+      deliveryFee,
+      deliveryTimeMin,
+      prepTimeAvg,
+      ownerId,
+    } = req.body as {
+      name?: string;
+      description?: string;
+      image?: string;
+      category?: string;
+      type?: string;
+      address?: string;
+      phone?: string;
+      lat?: number;
+      lng?: number;
+      deliveryFee?: number;
+      deliveryTimeMin?: number;
+      prepTimeAvg?: number;
+      ownerId?: string;
+    };
+
+    if (!name?.trim()) {
+      res.status(400).json({ success: false, message: 'Nom requis.' });
+      return;
+    }
+        const finalType =
+      type && STORE_TYPES.includes(type as any) ? type : 'restaurant';
+
+    // ✅ ownerId requis SEULEMENT pour les restaurants
+    if (finalType === 'restaurant') {
+    if (!ownerId || !Types.ObjectId.isValid(ownerId)) {
+        res.status(400).json({
+          success: false,
+          message: 'ownerId requis pour un restaurant.',
+        });
+        return;
+      }
+    }
+
+    const payload: any = {
+      name: name.trim(),
+      description: description ?? '',
+      image: image ?? '',
+      category: category ?? 'general',
+      type: finalType,
+      address: address ?? '',
+      phone: phone ?? '',
+      location: {
+        type: 'Point',
+        coordinates: [lng ?? 10.1815, lat ?? 36.8065],
+      },
+      deliveryFee: deliveryFee ?? 2.5,
+      deliveryTimeMin: deliveryTimeMin ?? 30,
+      prepTimeAvg: prepTimeAvg ?? 15,
+      isOpen: true,
+      ownerId:
+        ownerId && Types.ObjectId.isValid(ownerId)
+          ? new Types.ObjectId(ownerId)
+          : null,
+    };
+
+    const store = await Store.create(payload);
+
+    res.status(201).json({ success: true, data: store });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- PUT /api/admin/stores/:id ----------
+
+export const updateStore = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+
+    const store: any = await Store.findById(id);
+    if (!store) {
+      res.status(404).json({ success: false, message: 'Store introuvable.' });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown>;
+    const fields = [
+      'name',
+      'description',
+      'image',
+      'category',
+      'type',
+      'address',
+      'phone',
+      'deliveryFee',
+      'deliveryTimeMin',
+      'prepTimeAvg',
+      'isOpen',
+    ];
+
+    for (const f of fields) {
+      if (body[f] !== undefined) {
+        store[f] = body[f];
+      }
+    }
+
+    if (body.lat !== undefined && body.lng !== undefined) {
+      store.location = {
+        type: 'Point',
+        coordinates: [Number(body.lng), Number(body.lat)],
+      };
+    }
+
+    await store.save();
+
+    res.json({ success: true, data: store });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- DELETE /api/admin/stores/:id ----------
+
+export const deleteStore = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+
+    await MenuItem.deleteMany({ storeId: id });
+    const deleted = await Store.findByIdAndDelete(id);
+
+    if (!deleted) {
+      res.status(404).json({ success: false, message: 'Store introuvable.' });
+      return;
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- GET /api/admin/stores/:id/items ----------
+
+export const getStoreItemsAdmin = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const items = await MenuItem.find({ storeId: req.params.id } as any).sort({
+      category: 1,
+      name: 1,
+    });
+
+    res.json({ success: true, data: items });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- POST /api/admin/items ----------
+
+export const createItemAdmin = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const {
+      storeId,
+      name,
+      description,
+      price,
+      image,
+      category,
+      isAvailable,
+      options,
+    } = req.body as {
+      storeId?: string;
+      name?: string;
+      description?: string;
+      price?: number;
+      image?: string;
+      category?: string;
+      isAvailable?: boolean;
+      options?: Array<{
+        name: string;
+        required: boolean;
+        multiSelect: boolean;
+        choices: Array<{ name: string; price: number }>;
+      }>;
+    };
+
+    if (!storeId || !Types.ObjectId.isValid(storeId)) {
+      res.status(400).json({ success: false, message: 'storeId invalide.' });
+      return;
+    }
+    if (!name?.trim() || !description?.trim()) {
+      res.status(400).json({ success: false, message: 'Nom et description requis.' });
+      return;
+    }
+
+    const payload: any = {
+      storeId: new Types.ObjectId(storeId),
+      name: name.trim(),
+      description: description.trim(),
+      price: Math.max(0, Number(price) || 0),
+      image: image ?? '',
+      category: (category ?? 'general').toLowerCase(),
+      isAvailable: isAvailable ?? true,
+      options: Array.isArray(options) ? options : [],
+    };
+
+    const item = await MenuItem.create(payload);
+
+    res.status(201).json({ success: true, data: item });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- GET /api/admin/orders ----------
+
+export const listAllOrders = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { status, limit = '200' } = req.query as {
+      status?: string;
+      limit?: string;
+    };
+
+    const filter: any = {};
+    if (status && status !== 'all') filter.status = status;
+
+    const orders = await Order.find(filter as any)
+      .populate('storeId', 'name type')
+      .populate('customerId', 'name email')
+      .populate('courierId', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(Math.min(parseInt(limit, 10), 500));
+
+    res.json({ success: true, count: orders.length, data: orders });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};

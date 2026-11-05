@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "152850177264",
+    "project_id": "hawjeyek-17644",
+    "storage_bucket": "hawjeyek-17644.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:152850177264:android:d12a29587fee16be707635",
+        "android_client_info": {
+          "package_name": "com.hawjeyek.app.haw_jeyek"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyASM_fOl3w-nOVrprQR7vuz_FsJTFdqk_Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

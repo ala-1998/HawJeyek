@@ -1,0 +1,47 @@
+name: haw_jeyek
+description: "HawJeyek - Application de livraison"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  socket_io_client: ^3.1.2
+  dio: ^5.4.0
+  provider: ^6.1.1
+  flutter_secure_storage: ^9.0.0
+  geolocator: ^11.0.0
+  google_maps_flutter: ^2.6.1
+  flutter_polyline_points: ^2.0.0
+  url_launcher: ^6.2.6
+  firebase_core: ^3.6.0
+  firebase_messaging: ^15.1.3
+  flutter_local_notifications: ^17.2.3
+  image_picker: ^1.0.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.1   # ⬅️ Package ici (avec version)
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/
+
+# ⬇️⬇️⬇️ CONFIG À LA RACINE (0 indentation) ⬇️⬇️⬇️
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/images/logo.png"
+  adaptive_icon_background: "#0F0F0F"
+  adaptive_icon_foreground: "assets/images/logo.png"
+# ⬆️⬆️⬆️ FIN DE LA CONFIG ⬆️⬆️⬆️

@@ -1,0 +1,93 @@
+import bcrypt from 'bcryptjs';
+import mongoose, { Schema, Types } from 'mongoose';
+
+export type UserRole = 'client' | 'courier' | 'merchant' | 'admin';
+
+export interface GeoPoint {
+  type: 'Point';
+  coordinates: [number, number];
+}
+
+export interface IUser {
+  name: string;
+  email: string;
+  password: string;
+  phone: string;
+  role: UserRole;
+  location?: GeoPoint;
+  ratingAvg: number;
+  ratingCount: number;
+  isAvailable: boolean;
+  fcmToken?: string;
+  fcmTokenUpdatedAt?: Date;
+  currentOrderId?: Types.ObjectId | null;
+  lastLocationAt?: Date;
+}
+
+const geoPointSchema = new Schema<GeoPoint>(
+  {
+    type: {
+      type: String,
+      enum: ['Point'],
+      default: 'Point',
+    },
+    coordinates: {
+      type: [Number],
+      required: true,
+      validate: {
+        validator: (value: number[]) => value.length === 2,
+        message: 'coordinates must be [longitude, latitude]',
+      },
+    },
+  },
+  { _id: false },
+);
+
+const userSchema = new Schema<IUser>(
+  {
+    name: { type: String, required: true, trim: true },
+    email: { type: String, required: true, unique: true, lowercase: true },
+    password: { type: String, required: true, minlength: 6, select: false },
+    phone: { type: String, required: true, trim: true },
+    role: {
+      type: String,
+      enum: ['client', 'courier', 'merchant', 'admin'],
+      default: 'client',
+    },
+    location: { type: geoPointSchema },
+    ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0, min: 0 },
+    fcmToken: { type: String, default: null },
+    fcmTokenUpdatedAt: { type: Date, default: null },
+    isAvailable: { type: Boolean, default: false, index: true },
+    currentOrderId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Order',
+      default: null,
+    },
+    lastLocationAt: { type: Date },
+  },
+  { timestamps: true },
+);
+
+// Index géospatial pour la recherche de livreurs proches
+userSchema.index({ location: '2dsphere' });
+
+// Index composite pour le dispatch rapide (role=courier ET isAvailable=true)
+userSchema.index({ role: 1, isAvailable: 1 });
+
+userSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password')) {
+    return;
+  }
+  this.password = await bcrypt.hash(this.password, 10);
+});
+
+userSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    delete (ret as { password?: string }).password;
+    return ret;
+  },
+});
+
+export const User = mongoose.model<IUser>('User', userSchema);
