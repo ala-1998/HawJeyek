@@ -25,6 +25,7 @@ export interface IStore extends Document {
   ratingCount: number;
   rating: number;
   deliveryFee: number;
+  commissionRate: number;
   deliveryTimeMin: number;
   prepTimeAvg: number;
   isOpen: boolean;
@@ -63,6 +64,7 @@ const StoreSchema = new Schema<IStore>(
     ratingCount: { type: Number, default: 0, min: 0 },
     rating: { type: Number, default: 4.5, min: 0, max: 5 },
     deliveryFee: { type: Number, default: 2.5, min: 0 },
+    commissionRate: { type: Number, default: 7, min: 0, max: 100 },
     deliveryTimeMin: { type: Number, default: 30, min: 0 },
     prepTimeAvg: { type: Number, default: 15, min: 0 },
     isOpen: { type: Boolean, default: true },

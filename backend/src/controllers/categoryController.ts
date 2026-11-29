@@ -6,10 +6,7 @@ import { MenuItem } from '../models/MenuItem';
 import type { AuthedRequest } from '../types/auth';
 
 // Configuration des 5 dépôts fixes
-const DEPOT_CONFIG: Record<
-  string,
-  { name: string; emoji: string; description: string }
-> = {
+const DEPOT_CONFIG = {
   supermarket: {
     name: 'Supermarché HawJeyek',
     emoji: '🛒',
@@ -37,14 +34,20 @@ const DEPOT_CONFIG: Record<
   },
 };
 
+type DepotType = keyof typeof DEPOT_CONFIG;
+const DEPOT_TYPES = Object.keys(DEPOT_CONFIG) as DepotType[];
+
+function isDepotType(type: string): type is DepotType {
+  return Object.prototype.hasOwnProperty.call(DEPOT_CONFIG, type);
+}
+
 /**
  * Crée le dépôt s'il n'existe pas (idempotent).
  */
-async function ensureDepot(type: string): Promise<any> {
+async function ensureDepot(type: DepotType) {
   const config = DEPOT_CONFIG[type];
-  if (!config) throw new Error(`Type inconnu : ${type}`);
 
-  let depot: any = await Store.findOne({
+  let depot = await Store.findOne({
     type,
     ownerId: null,
   });
@@ -86,10 +89,8 @@ export const listCategories = async (
   res: Response,
 ): Promise<void> => {
   try {
-    const types = Object.keys(DEPOT_CONFIG);
-
     const result = await Promise.all(
-      types.map(async (type) => {
+      DEPOT_TYPES.map(async (type) => {
         const depot = await ensureDepot(type);
         const count = await MenuItem.countDocuments({
           storeId: depot._id,
@@ -123,7 +124,7 @@ export const getCategoryItems = async (
 ): Promise<void> => {
   try {
     const { type } = req.params;
-    if (!DEPOT_CONFIG[type]) {
+    if (!isDepotType(type)) {
       res.status(400).json({ success: false, message: 'Type inconnu.' });
       return;
     }
@@ -156,7 +157,7 @@ export const addItemToCategory = async (
     }
 
     const { type } = req.params;
-    if (!DEPOT_CONFIG[type]) {
+    if (!isDepotType(type)) {
       res.status(400).json({ success: false, message: 'Type inconnu.' });
       return;
     }

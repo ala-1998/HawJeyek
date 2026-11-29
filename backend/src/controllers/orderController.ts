@@ -11,6 +11,7 @@ import {
 } from '../models/Order';
 import { Store } from '../models/Store';
 import { MenuItem } from '../models/MenuItem';
+import { PromoCode, type IPromoCode } from '../models/PromoCode';
 import { User } from '../models/User';
 import {
   notifyOrderTaken,
@@ -67,6 +68,151 @@ const computeEtaMinutes = (distanceKm: number, prepMinutes = 15): number => {
   return Math.max(10, Math.round(prepMinutes + travelMinutes + buffer));
 };
 
+interface RequestedOrderItem {
+  menuItemId: string;
+  quantity: number;
+  selectedOptions?: Array<{ name: string }>;
+}
+
+interface PricedOrderItems {
+  orderItems: IOrderItem[];
+  subtotal: number;
+}
+
+class OrderValidationError extends Error {}
+
+async function priceOrderItems(
+  storeId: string,
+  items: RequestedOrderItem[],
+): Promise<PricedOrderItems> {
+  const menuItemIds = items.map((item) => item.menuItemId);
+  const uniqueIds = [...new Set(menuItemIds)];
+  const dbItems = await MenuItem.find({
+    _id: { $in: uniqueIds },
+    storeId,
+    isAvailable: true,
+  });
+
+  if (dbItems.length !== uniqueIds.length) {
+    throw new OrderValidationError(
+      'Certains articles sont indisponibles ou invalides.',
+    );
+  }
+
+  const dbItemMap = new Map(dbItems.map((item) => [item._id.toString(), item]));
+  const orderItems: IOrderItem[] = [];
+
+  for (const incoming of items) {
+    const dbItem = dbItemMap.get(incoming.menuItemId);
+    if (!dbItem) {
+      throw new OrderValidationError(
+        'Certains articles sont indisponibles ou invalides.',
+      );
+    }
+
+    const selected: IOrderItem['selectedOptions'] = [];
+    const selectedGroups = new Map<number, number>();
+    const selectedChoices = new Set<string>();
+
+    for (const requestedOption of incoming.selectedOptions ?? []) {
+      if (
+        !requestedOption ||
+        typeof requestedOption.name !== 'string' ||
+        !requestedOption.name.trim()
+      ) {
+        throw new OrderValidationError('Une ou plusieurs options sont invalides.');
+      }
+
+      const matches = dbItem.options.flatMap((group, groupIndex) =>
+        group.choices
+          .filter((choice) => choice.name === requestedOption.name)
+          .map((choice) => ({ choice, group, groupIndex })),
+      );
+      if (matches.length !== 1) {
+        throw new OrderValidationError('Une ou plusieurs options sont invalides.');
+      }
+
+      const match = matches[0];
+      const choiceKey = `${match.groupIndex}:${match.choice.name}`;
+      const selectedInGroup = selectedGroups.get(match.groupIndex) ?? 0;
+      if (
+        selectedChoices.has(choiceKey) ||
+        (!match.group.multiSelect && selectedInGroup > 0)
+      ) {
+        throw new OrderValidationError('Une ou plusieurs options sont invalides.');
+      }
+
+      selectedChoices.add(choiceKey);
+      selectedGroups.set(match.groupIndex, selectedInGroup + 1);
+      selected.push({ name: match.choice.name, price: match.choice.price });
+    }
+
+    if (
+      dbItem.options.some(
+        (group, index) => group.required && !selectedGroups.has(index),
+      )
+    ) {
+      throw new OrderValidationError(
+        'Veuillez choisir les options obligatoires.',
+      );
+    }
+
+    const unitPrice =
+      dbItem.price + selected.reduce((sum, option) => sum + option.price, 0);
+    const totalPrice =
+      Math.round(unitPrice * incoming.quantity * 100) / 100;
+    orderItems.push({
+      menuItemId: dbItem._id,
+      name: dbItem.name,
+      unitPrice: Math.round(unitPrice * 100) / 100,
+      quantity: incoming.quantity,
+      selectedOptions: selected,
+      totalPrice,
+    });
+  }
+
+  return {
+    orderItems,
+    subtotal:
+      Math.round(orderItems.reduce((sum, item) => sum + item.totalPrice, 0) * 100) /
+      100,
+  };
+}
+
+function getPromoDiscount(
+  promo: IPromoCode,
+  subtotal: number,
+): number | null {
+  if (
+    !promo.isActive ||
+    promo.expiresAt <= new Date() ||
+    subtotal < promo.minOrderAmount
+  ) {
+    return null;
+  }
+
+  const rawDiscount =
+    promo.type === 'percent'
+      ? (subtotal * promo.discountValue) / 100
+      : promo.discountValue;
+  return Math.round(Math.min(subtotal, rawDiscount) * 100) / 100;
+}
+
+async function findPromoDiscount(
+  code: string,
+  subtotal: number,
+): Promise<{ promo: IPromoCode; discountAmount: number } | null> {
+  const promo = await PromoCode.findOne({
+    code: code.trim().toUpperCase(),
+    isActive: true,
+    expiresAt: { $gt: new Date() },
+  });
+  if (!promo) return null;
+
+  const discountAmount = getPromoDiscount(promo, subtotal);
+  return discountAmount === null ? null : { promo, discountAmount };
+}
+
 /**
  * Détecte si un store est un dépôt (pas un vrai restaurant avec merchant)
  */
@@ -83,11 +229,7 @@ async function isDepotStore(storeId: string | Types.ObjectId): Promise<boolean> 
 
 interface CreateOrderBody {
   storeId: string;
-  items: Array<{
-    menuItemId: string;
-    quantity: number;
-    selectedOptions?: Array<{ name: string; price: number }>;
-  }>;
+  items: RequestedOrderItem[];
   deliveryAddress: {
     label?: string;
     address: string;
@@ -96,7 +238,87 @@ interface CreateOrderBody {
   };
   paymentMethod?: PaymentMethod;
   notes?: string;
+  promoCode?: string;
 }
+
+interface ValidatePromoBody {
+  storeId: string;
+  items: RequestedOrderItem[];
+  code: string;
+}
+
+export const validatePromoCode = async (
+  req: AuthedRequest<ValidatePromoBody>,
+  res: Response,
+): Promise<void> => {
+  const { storeId, items, code } = req.body;
+  if (
+    !storeId ||
+    !Types.ObjectId.isValid(storeId) ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    typeof code !== 'string' ||
+    !code.trim()
+  ) {
+    res.status(400).json({
+      success: false,
+      message: 'Panier ou code promo invalide.',
+    });
+    return;
+  }
+  if (
+    items.some(
+      (item) =>
+        !item ||
+        !Types.ObjectId.isValid(item.menuItemId) ||
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity < 1 ||
+        (item.selectedOptions !== undefined &&
+          !Array.isArray(item.selectedOptions)),
+    )
+  ) {
+    res.status(400).json({ success: false, message: 'Panier invalide.' });
+    return;
+  }
+
+  const store = await Store.findById(storeId);
+  if (!store || !store.isOpen) {
+    res.status(400).json({
+      success: false,
+      message: 'Commerce introuvable ou fermé.',
+    });
+    return;
+  }
+
+  try {
+    const { subtotal } = await priceOrderItems(storeId, items);
+    const promo = await findPromoDiscount(code, subtotal);
+    if (!promo) {
+      res.status(400).json({
+        success: false,
+        message: 'Code promo invalide, expiré ou non applicable à ce panier.',
+      });
+      return;
+    }
+    const deliveryFee = store.deliveryFee ?? 0;
+    res.json({
+      success: true,
+      data: {
+        code: promo.promo.code,
+        subtotal,
+        discountAmount: promo.discountAmount,
+        deliveryFee,
+        total: Math.round((subtotal - promo.discountAmount + deliveryFee) * 100) / 100,
+      },
+    });
+  } catch (error) {
+    if (error instanceof OrderValidationError) {
+      res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    throw error;
+  }
+};
 
 export const createOrder = async (
   req: AuthedRequest<CreateOrderBody>,
@@ -116,7 +338,14 @@ export const createOrder = async (
       return;
     }
 
-    const { storeId, items, deliveryAddress, paymentMethod, notes } = req.body;
+    const {
+      storeId,
+      items,
+      deliveryAddress,
+      paymentMethod,
+      notes,
+      promoCode,
+    } = req.body;
 
     if (!storeId || !Types.ObjectId.isValid(storeId)) {
       res.status(400).json({ success: false, message: 'storeId invalide.' });
@@ -124,6 +353,23 @@ export const createOrder = async (
     }
     if (!items || !Array.isArray(items) || items.length === 0) {
       res.status(400).json({ success: false, message: 'Panier vide.' });
+      return;
+    }
+    if (
+      items.some(
+        (item) =>
+          !item ||
+          !Types.ObjectId.isValid(item.menuItemId) ||
+          !Number.isSafeInteger(item.quantity) ||
+          item.quantity < 1 ||
+          (item.selectedOptions !== undefined &&
+            !Array.isArray(item.selectedOptions)),
+      )
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'Articles ou quantités invalides.',
+      });
       return;
     }
     if (
@@ -135,6 +381,16 @@ export const createOrder = async (
       res.status(400).json({
         success: false,
         message: 'Adresse de livraison incomplète.',
+      });
+      return;
+    }
+    if (
+      promoCode !== undefined &&
+      (typeof promoCode !== 'string' || promoCode.trim().length === 0)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'Code promo invalide.',
       });
       return;
     }
@@ -151,51 +407,31 @@ export const createOrder = async (
       return;
     }
 
-    const menuItemIds = items.map((i) => i.menuItemId);
-    const dbItems = await MenuItem.find({
-      _id: { $in: menuItemIds },
-      storeId,
-      isAvailable: true,
-    });
-
-    if (dbItems.length !== menuItemIds.length) {
-      res.status(400).json({
-        success: false,
-        message: 'Certains articles sont indisponibles ou invalides.',
-      });
-      return;
+    let orderItems: IOrderItem[];
+    let subtotal: number;
+    try {
+      ({ orderItems, subtotal } = await priceOrderItems(storeId, items));
+    } catch (error) {
+      if (error instanceof OrderValidationError) {
+        res.status(400).json({ success: false, message: error.message });
+        return;
+      }
+      throw error;
     }
 
-    const dbItemMap = new Map(dbItems.map((i) => [i._id.toString(), i]));
-
-    const orderItems: IOrderItem[] = items.map((incoming) => {
-      const dbItem = dbItemMap.get(incoming.menuItemId);
-      if (!dbItem) {
-        throw new Error(`Article introuvable: ${incoming.menuItemId}`);
+    const normalizedPromoCode = promoCode?.trim().toUpperCase();
+    let discountAmount = 0;
+    if (normalizedPromoCode) {
+      const promo = await findPromoDiscount(normalizedPromoCode, subtotal);
+      if (!promo) {
+        res.status(400).json({
+          success: false,
+          message: 'Code promo invalide, expiré ou non applicable à ce panier.',
+        });
+        return;
       }
-
-      const qty = Math.max(1, Math.floor(incoming.quantity || 1));
-      const selected = (incoming.selectedOptions ?? []).map((o) => ({
-        name: o.name,
-        price: Math.max(0, Number(o.price) || 0),
-      }));
-
-      const optionsSum = selected.reduce((s, o) => s + o.price, 0);
-      const unitPrice = dbItem.price + optionsSum;
-      const totalPrice = Math.round(unitPrice * qty * 100) / 100;
-
-      return {
-        menuItemId: dbItem._id,
-        name: dbItem.name,
-        unitPrice: Math.round(unitPrice * 100) / 100,
-        quantity: qty,
-        selectedOptions: selected,
-        totalPrice,
-      };
-    });
-
-    const subtotal =
-      Math.round(orderItems.reduce((s, i) => s + i.totalPrice, 0) * 100) / 100;
+      discountAmount = promo.discountAmount;
+    }
 
     const coords = store.location.coordinates;
     const storeLng = coords[0];
@@ -210,7 +446,8 @@ export const createOrder = async (
 
     // ✅ Utilise le deliveryFee du store (fixé par l'admin)
     const deliveryFee = store.deliveryFee ?? computeDeliveryFee(distanceKm);
-    const total = Math.round((subtotal + deliveryFee) * 100) / 100;
+    const total =
+      Math.round((subtotal - discountAmount + deliveryFee) * 100) / 100;
     const etaMinutes = computeEtaMinutes(distanceKm);
 
     const order = await Order.create({
@@ -227,6 +464,8 @@ export const createOrder = async (
       },
       paymentMethod: paymentMethod ?? PaymentMethod.CASH,
       subtotal,
+      ...(normalizedPromoCode ? { promoCode: normalizedPromoCode } : {}),
+      discountAmount,
       deliveryFee,
       total,
       etaMinutes,
@@ -804,6 +1043,43 @@ export const listOrders = async (
       .populate('courierId', 'name phone')
       .sort({ createdAt: -1 })
       .limit(100);
+
+    res.status(200).json({
+      success: true,
+      count: orders.length,
+      data: orders,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+// ---------- GET /api/courier/available-orders ----------
+
+export const listAvailableOrders = async (
+  req: AuthedRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = req.user;
+    if (!user || user.role !== 'courier') {
+      res.status(403).json({
+        success: false,
+        message: 'Accès réservé aux livreurs.',
+      });
+      return;
+    }
+
+    const courierId = new Types.ObjectId(user.id);
+    const orders = await Order.find({
+      status: OrderStatus.ASSIGNING_DRIVER,
+      courierId: null,
+      rejectedByCouriers: { $ne: courierId },
+    })
+      .populate('storeId', 'name image address location phone type')
+      .populate('customerId', 'name phone')
+      .sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,

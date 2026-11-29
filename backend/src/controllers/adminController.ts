@@ -592,3 +592,282 @@ export const listAllOrders = async (
     res.status(500).json({ success: false, message });
   }
 };
+
+interface StoreFinanceAggregate {
+  storeId: Types.ObjectId;
+  orderCount: number;
+  totalSales: number;
+  storeName: string;
+  commissionRate: number;
+}
+
+interface CourierFinanceAggregate {
+  courierId: Types.ObjectId;
+  orderCount: number;
+  totalEarnings: number;
+  courierName: string;
+}
+
+const roundCurrency = (amount: number): number =>
+  Math.round((amount + Number.EPSILON) * 100) / 100;
+
+const unsettledStoreFilter = {
+  $or: [{ isStoreSettled: false }, { isStoreSettled: { $exists: false } }],
+};
+
+const unsettledCourierFilter = {
+  $or: [{ isCourierSettled: false }, { isCourierSettled: { $exists: false } }],
+};
+
+export const getAdminFinances = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const [storeAggregates, courierAggregates] = await Promise.all([
+      Order.aggregate<StoreFinanceAggregate>([
+        {
+          $match: {
+            status: OrderStatus.DELIVERED,
+            storeId: { $exists: true, $ne: null },
+            ...unsettledStoreFilter,
+          },
+        },
+        {
+          $group: {
+            _id: '$storeId',
+            orderCount: { $sum: 1 },
+            totalSales: { $sum: { $ifNull: ['$subtotal', 0] } },
+          },
+        },
+        {
+          $lookup: {
+            from: Store.collection.name,
+            localField: '_id',
+            foreignField: '_id',
+            as: 'store',
+          },
+        },
+        {
+          $unwind: {
+            path: '$store',
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            storeId: '$_id',
+            orderCount: 1,
+            totalSales: 1,
+            storeName: { $ifNull: ['$store.name', 'Commerce indisponible'] },
+            commissionRate: { $ifNull: ['$store.commissionRate', 7] },
+          },
+        },
+        { $sort: { storeName: 1 } },
+      ]),
+      Order.aggregate<CourierFinanceAggregate>([
+        {
+          $match: {
+            status: OrderStatus.DELIVERED,
+            courierId: { $exists: true, $ne: null },
+            ...unsettledCourierFilter,
+          },
+        },
+        {
+          $group: {
+            _id: '$courierId',
+            orderCount: { $sum: 1 },
+            totalEarnings: { $sum: { $ifNull: ['$deliveryFee', 0] } },
+          },
+        },
+        {
+          $lookup: {
+            from: User.collection.name,
+            localField: '_id',
+            foreignField: '_id',
+            as: 'courier',
+          },
+        },
+        {
+          $unwind: {
+            path: '$courier',
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            courierId: '$_id',
+            orderCount: 1,
+            totalEarnings: 1,
+            courierName: { $ifNull: ['$courier.name', 'Livreur indisponible'] },
+          },
+        },
+        { $sort: { courierName: 1 } },
+      ]),
+    ]);
+
+    const stores = storeAggregates.map((row) => {
+      const totalSales = roundCurrency(Number(row.totalSales) || 0);
+      const commissionRate = Number(row.commissionRate);
+      const adminShare = roundCurrency(
+        (totalSales * (Number.isFinite(commissionRate) ? commissionRate : 7)) /
+          100,
+      );
+
+      return {
+        storeId: row.storeId.toString(),
+        storeName: row.storeName,
+        orderCount: row.orderCount,
+        totalSales,
+        commissionRate: Number.isFinite(commissionRate) ? commissionRate : 7,
+        adminShare,
+        storeShare: roundCurrency(totalSales - adminShare),
+      };
+    });
+
+    const couriers = courierAggregates.map((row) => ({
+      courierId: row.courierId.toString(),
+      courierName: row.courierName,
+      orderCount: row.orderCount,
+      totalEarnings: roundCurrency(Number(row.totalEarnings) || 0),
+    }));
+
+    res.json({ success: true, data: { stores, couriers } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const updateStoreCommission = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const { commissionRate } = req.body as { commissionRate?: unknown };
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+    if (
+      typeof commissionRate !== 'number' ||
+      !Number.isFinite(commissionRate) ||
+      commissionRate < 0 ||
+      commissionRate > 100
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'La commission doit être un nombre entre 0 et 100.',
+      });
+      return;
+    }
+
+    const store = await Store.findByIdAndUpdate(
+      id,
+      { commissionRate },
+      { new: true, runValidators: true },
+    ).select('_id commissionRate');
+    if (!store) {
+      res.status(404).json({ success: false, message: 'Commerce introuvable.' });
+      return;
+    }
+
+    res.json({ success: true, data: store });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const payoutStore = async (
+  req: Request<{ storeId: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { storeId } = req.params;
+    if (!Types.ObjectId.isValid(storeId)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+    if (!(await Store.exists({ _id: storeId }))) {
+      res.status(404).json({ success: false, message: 'Commerce introuvable.' });
+      return;
+    }
+
+    const settledAt = new Date();
+    const result = await Order.updateMany(
+      {
+        status: OrderStatus.DELIVERED,
+        storeId: new Types.ObjectId(storeId),
+        ...unsettledStoreFilter,
+      },
+      { $set: { isStoreSettled: true, storeSettledAt: settledAt } },
+    );
+
+    res.json({
+      success: true,
+      data: { storeId, settledCount: result.modifiedCount, settledAt },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const payoutCourier = async (
+  req: Request<{ courierId: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { courierId } = req.params;
+    if (!Types.ObjectId.isValid(courierId)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+    if (!(await User.exists({ _id: courierId, role: 'courier' }))) {
+      res.status(404).json({ success: false, message: 'Livreur introuvable.' });
+      return;
+    }
+
+    const settledAt = new Date();
+    const result = await Order.updateMany(
+      {
+        status: OrderStatus.DELIVERED,
+        courierId: new Types.ObjectId(courierId),
+        ...unsettledCourierFilter,
+      },
+      { $set: { isCourierSettled: true, courierSettledAt: settledAt } },
+    );
+
+    res.json({
+      success: true,
+      data: { courierId, settledCount: result.modifiedCount, settledAt },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};

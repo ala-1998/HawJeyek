@@ -7,6 +7,7 @@ import {
   acceptOrder,
   rejectOrder,
   merchantAcceptOrder,
+  validatePromoCode,
 } from '../controllers/orderController';
 import { authenticate, authorize } from '../middlewares/authMiddleware';
 
@@ -15,6 +16,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', listOrders);
+router.post('/validate-promo', authorize('client'), validatePromoCode);
 router.post('/', authorize('client'), createOrder);
 router.get('/:id', getOrderById);
 

@@ -56,6 +56,12 @@ export interface IOrder extends Document {
   status: OrderStatus;
   deliveryAddress: IDeliveryAddress;
   paymentMethod: PaymentMethod;
+  isStoreSettled: boolean;
+  isCourierSettled: boolean;
+  storeSettledAt?: Date | null;
+  courierSettledAt?: Date | null;
+  promoCode?: string;
+  discountAmount: number;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -152,6 +158,12 @@ const OrderSchema = new Schema<IOrder>(
       enum: Object.values(PaymentMethod),
       default: PaymentMethod.CASH,
     },
+    isStoreSettled: { type: Boolean, default: false, index: true },
+    isCourierSettled: { type: Boolean, default: false, index: true },
+    storeSettledAt: { type: Date, default: null },
+    courierSettledAt: { type: Date, default: null },
+    promoCode: { type: String, trim: true, uppercase: true, default: null },
+    discountAmount: { type: Number, default: 0, min: 0 },
     subtotal: { type: Number, required: true, min: 0 },
     deliveryFee: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
@@ -177,6 +189,8 @@ OrderSchema.index({ customerId: 1, createdAt: -1 });
 OrderSchema.index({ storeId: 1, status: 1 });
 OrderSchema.index({ courierId: 1, status: 1 });
 OrderSchema.index({ status: 1, createdAt: 1 });
+OrderSchema.index({ storeId: 1, status: 1, isStoreSettled: 1 });
+OrderSchema.index({ courierId: 1, status: 1, isCourierSettled: 1 });
 
 export const Order = model<IOrder>('Order', OrderSchema);
 

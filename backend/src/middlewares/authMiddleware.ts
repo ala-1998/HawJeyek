@@ -1,8 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { AuthedRequest } from '../types/auth';
-import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET ?? 'hawjeyek_dev_secret';
+import { verifyAuthToken } from '../utils/jwt';
 
 export function authenticate(
   req: Request,
@@ -19,14 +17,11 @@ export function authenticate(
   const token = header.slice(7).trim();
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as {
-      id: string;
-      role: 'client' | 'courier' | 'merchant' | 'admin';
-    };
+    const decoded = verifyAuthToken(token);
 
     (req as AuthedRequest).user = {
       id: decoded.id,
-      _id: decoded.id,   // ✅ même valeur
+      _id: decoded.id,
       role: decoded.role,
     };
     next();

@@ -1,9 +1,9 @@
 import type { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
-import jwt from 'jsonwebtoken';
 import { Order, OrderStatus } from '../models/Order';
-
-const JWT_SECRET = process.env.JWT_SECRET ?? 'hawjeyek_dev_secret_change_me';
+import { User } from '../models/User';
+import { getAllowedOrigins, isAllowedOrigin } from '../config/origins';
+import { verifyAuthToken } from '../utils/jwt';
 
 interface CourierPosition {
   lat: number;
@@ -12,10 +12,7 @@ interface CourierPosition {
   updatedAt: number;
 }
 
-interface SocketUser {
-  id: string;
-  role: 'client' | 'courier' | 'merchant' | 'admin';
-}
+type SocketUser = ReturnType<typeof verifyAuthToken>;
 
 interface SocketAuth extends Socket {
   user?: SocketUser;
@@ -41,43 +38,39 @@ export function getUserSockets(): Map<string, Set<string>> {
 }
 
 export function initSocketServer(httpServer: HttpServer): Server {
+  const allowedOrigins = getAllowedOrigins();
   const io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: allowedOrigins,
       methods: ['GET', 'POST'],
+      credentials: true,
+    },
+    allowRequest: (request, callback) => {
+      callback(null, isAllowedOrigin(request.headers.origin));
     },
     pingTimeout: 30_000,
     pingInterval: 25_000,
   });
 
   // ---------- Auth middleware ----------
-    io.use((socket: SocketAuth, next) => {
+  io.use((socket: SocketAuth, next) => {
     try {
+      const authToken = socket.handshake.auth?.token;
+      const authorization = socket.handshake.headers.authorization;
       const token =
-        (socket.handshake.auth?.token as string | undefined) ??
-        (socket.handshake.headers.authorization?.replace('Bearer ', '') ??
-          undefined);
+        typeof authToken === 'string'
+          ? authToken
+          : authorization?.startsWith('Bearer ')
+            ? authorization.slice(7).trim()
+            : undefined;
 
       if (!token) {
-        console.log('❌ [Socket.auth] Token manquant');
         return next(new Error('Missing token'));
       }
 
-      // ✅ Log du token reçu
-      console.log(`🔑 [Socket.auth] Token reçu: ${token.substring(0, 30)}...`);
-
-      const decoded = jwt.verify(token, JWT_SECRET) as {
-        id: string;
-        role: SocketUser['role'];
-      };
-
-      // ✅ Log du décodage
-      console.log(`🔓 [Socket.auth] Décodé: id=${decoded.id} role=${decoded.role}`);
-
-      socket.user = { id: decoded.id, role: decoded.role };
+      socket.user = verifyAuthToken(token);
       next();
-    } catch (err) {
-      console.log(`❌ [Socket.auth] Erreur: ${err}`);
+    } catch {
       next(new Error('Invalid token'));
     }
   });
@@ -291,4 +284,89 @@ export function emitOrderAssignedToDriver(
   for (const sid of sockets) {
     io.to(sid).emit('order_assigned_to_driver', payload);
   }
+}
+
+export function emitToUser(
+  io: Server,
+  userId: string,
+  event: string,
+  payload: Record<string, unknown>,
+): void {
+  const sockets = userSockets.get(userId);
+  if (!sockets) return;
+  for (const socketId of sockets) {
+    io.to(socketId).emit(event, payload);
+  }
+}
+
+export function emitToUsers(
+  io: Server,
+  userIds: string[],
+  event: string,
+  payload: Record<string, unknown>,
+): void {
+  for (const userId of userIds) emitToUser(io, userId, event, payload);
+}
+
+export async function emitToCouriers(
+  io: Server,
+  event: 'onDemand:new',
+  payload: Record<string, unknown>,
+): Promise<string[]> {
+  const couriers = await User.find({
+    role: 'courier',
+    isAvailable: true,
+    currentOrderId: null,
+  }).select('_id');
+  const courierIds = couriers.map((courier) => courier._id.toString());
+  emitToUsers(io, courierIds, event, payload);
+  return courierIds;
+}
+
+export function emitOnDemandOfferReceived(
+  io: Server,
+  customerId: string,
+  payload: Record<string, unknown>,
+): void {
+  emitToUser(io, customerId, 'onDemand:offerReceived', payload);
+}
+
+export function emitOnDemandOfferAccepted(
+  io: Server,
+  courierId: string,
+  payload: Record<string, unknown>,
+): void {
+  emitToUser(io, courierId, 'onDemand:offerAccepted', payload);
+}
+
+export function emitOnDemandOfferRejected(
+  io: Server,
+  courierIds: string[],
+  payload: Record<string, unknown>,
+): void {
+  emitToUsers(io, courierIds, 'onDemand:offerRejected', payload);
+}
+
+export function emitOnDemandOfferWithdrawn(
+  io: Server,
+  customerId: string,
+  payload: Record<string, unknown>,
+): void {
+  emitToUser(io, customerId, 'onDemand:offerWithdrawn', payload);
+}
+
+export function emitOnDemandStatusChanged(
+  io: Server,
+  userId: string,
+  payload: Record<string, unknown>,
+): void {
+  emitToUser(io, userId, 'onDemand:statusChanged', payload);
+}
+
+export function emitOnDemandCancelled(
+  io: Server,
+  userId: string,
+  payload: Record<string, unknown>,
+): void {
+  emitToUser(io, userId, 'onDemand:cancelled', payload);
 }

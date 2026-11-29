@@ -5,10 +5,12 @@ import cors from 'cors';
 import express from 'express';
 import type { Server } from 'socket.io';
 
+import { assertOriginsConfiguration, getAllowedOrigins } from './config/origins';
 import { connectDb } from './config/db';
 import authRoutes from './routes/authRoutes';
 import courierRoutes from './routes/courierRoutes';   // ✅ AJOUTÉ
 import orderRoutes from './routes/orderRoutes';
+import onDemandDeliveryRoutes from './routes/onDemandDeliveryRoutes';
 import menuRoutes from './routes/menuRoutes';
 import storeRoutes from './routes/storeRoutes';
 import reviewRoutes from './routes/reviewRoutes';
@@ -25,11 +27,7 @@ import chatRoutes from './routes/chatRoutes';
 import promotionRoutes from './routes/promotionRoutes';
 import adminPromotionRoutes from './routes/adminPromotionRoutes';
 
-
-
-
-
-
+import { assertJwtConfiguration } from './utils/jwt';
 
 // ---------- Déclarations globales Express ----------
 declare global {
@@ -44,15 +42,14 @@ declare global {
 const PORT = Number(process.env.PORT) || 5000;
 const MONGO_URI =
   process.env.MONGO_URI ?? 'mongodb://localhost:27017/haw_jeyek';
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? '*';
+const allowedOrigins = getAllowedOrigins();
 
 // ---------- Express ----------
 const app = express();
 
-
 app.use(
   cors({
-    origin: CLIENT_ORIGIN,
+    origin: allowedOrigins,
     credentials: true,
   }),
 );
@@ -67,6 +64,7 @@ app.use('/api/stores', storeRoutes);
 app.use('/api/merchant', merchantRoutes);
 
 app.use('/api/orders', orderRoutes);
+app.use('/api/on-demand-deliveries', onDemandDeliveryRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/admin/promotions', adminPromotionRoutes);
 app.use('/api/admin', adminRoutes);
@@ -89,6 +87,8 @@ app.set('io', io);
 // ---------- Démarrage ----------
 async function start(): Promise<void> {
   try {
+    assertJwtConfiguration();
+    assertOriginsConfiguration();
     initFirebase();
     await connectDb(MONGO_URI);
     httpServer.listen(PORT, '0.0.0.0', () => {
