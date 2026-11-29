@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Upload, X, Loader2 } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { getErrorMessage } from '../api/errorMessage';
 
 interface Props {
   value: string;
@@ -44,8 +45,8 @@ export default function ImageUpload({
       });
 
       onChange(data.data.url);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Erreur d\'upload');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Erreur d'upload"));
     } finally {
       setUploading(false);
     }

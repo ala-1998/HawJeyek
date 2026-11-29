@@ -141,7 +141,7 @@ class _ContactButton extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.yellow.withOpacity(0.2),
+                  color: AppColors.yellow.withValues(alpha: 0.2),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(icon, color: AppColors.orangeDark),

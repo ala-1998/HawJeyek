@@ -18,7 +18,7 @@ class HawJeyekLogo extends StatelessWidget {
       child: Image.asset(
         'assets/images/logo.png',
         fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => _fallback(size),
+        errorBuilder: (_, _, _) => _fallback(size),
       ),
     );
   }
@@ -72,7 +72,7 @@ class HawJeyekLogoSmall extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => Container(
+      errorBuilder: (_, _, _) => Container(
         width: size,
         height: size,
         decoration: const BoxDecoration(

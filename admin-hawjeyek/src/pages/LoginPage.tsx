@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login as loginApi } from '../api/auth.api';
 import { useAuthStore } from '../store/auth.store';
+import { getErrorMessage } from '../api/errorMessage';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -21,12 +22,8 @@ export default function LoginPage() {
       const result = await loginApi(email, password);
       login(result.user, result.token);
       navigate('/');
-    } catch (err: any) {
-      setError(
-        err?.response?.data?.message ||
-          err?.message ||
-          'Erreur de connexion',
-      );
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Erreur de connexion'));
     } finally {
       setLoading(false);
     }

@@ -23,6 +23,7 @@ export interface Store {
   ratingAvg: number;
   ratingCount: number;
   deliveryFee: number;
+  commissionRate: number;
   deliveryTimeMin: number;
   ownerId?: User;
   createdAt: string;

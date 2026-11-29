@@ -129,26 +129,23 @@ class _CourierHistoryScreenState extends State<CourierHistoryScreen> {
             Expanded(
               child: _loading
                   ? const Center(
-                child: CircularProgressIndicator(
-                  color: AppColors.orangeDark,
-                ),
-              )
+                      child: CircularProgressIndicator(
+                        color: AppColors.orangeDark,
+                      ),
+                    )
                   : _history.deliveries.isEmpty
                   ? _emptyState()
                   : RefreshIndicator(
-                onRefresh: _load,
-                color: AppColors.orangeDark,
-                child: ListView.separated(
-                  // ✅ Padding bottom pour la nav bar
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
-                  itemCount: _history.deliveries.length,
-                  separatorBuilder: (_, __) =>
-                  const SizedBox(height: 10),
-                  itemBuilder: (_, i) => _DeliveryCard(
-                    entry: _history.deliveries[i],
-                  ),
-                ),
-              ),
+                      onRefresh: _load,
+                      color: AppColors.orangeDark,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                        itemCount: _history.deliveries.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (_, i) =>
+                            _DeliveryCard(entry: _history.deliveries[i]),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -197,7 +194,7 @@ class _CourierHistoryScreenState extends State<CourierHistoryScreen> {
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: AppColors.yellow.withOpacity(0.15),
+                  color: AppColors.yellow.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -247,10 +244,10 @@ class _DeliveryCard extends StatelessWidget {
               height: 52,
               child: entry.storeImage.isNotEmpty
                   ? Image.network(
-                entry.storeImage,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _fallback(),
-              )
+                      entry.storeImage,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => _fallback(),
+                    )
                   : _fallback(),
             ),
           ),

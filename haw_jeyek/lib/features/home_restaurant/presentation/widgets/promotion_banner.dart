@@ -26,7 +26,7 @@ class PromotionBanner extends StatelessWidget {
               child: Image.network(
                 promo.imageUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
+                errorBuilder: (_, _, _) => Container(
                   color: AppColors.orange,
                   child: const Icon(
                     Icons.local_offer_rounded,

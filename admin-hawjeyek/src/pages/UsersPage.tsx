@@ -7,29 +7,42 @@ export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [role, setRole] = useState('all');
-
-  async function load() {
-    setLoading(true);
-    const data = await fetchUsers({ search, role });
-    setUsers(data);
-    setLoading(false);
-  }
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role]);
+    let active = true;
+    fetchUsers({ search: appliedSearch, role })
+      .then((data) => {
+        if (active) setUsers(data);
+      })
+      .catch((error: unknown) => {
+        if (active) console.error('Load error:', error);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [appliedSearch, role, refreshKey]);
+
+  function refresh() {
+    setLoading(true);
+    setRefreshKey((key) => key + 1);
+  }
 
   async function handleDelete(id: string, name: string) {
     if (!confirm(`Supprimer ${name} ? Cette action est irréversible.`)) return;
     await deleteUser(id);
-    load();
+    refresh();
   }
 
   async function handleRoleChange(id: string, newRole: string) {
     await updateUserRole(id, newRole);
-    load();
+    refresh();
   }
 
   const roleColors: Record<string, string> = {
@@ -55,12 +68,21 @@ export default function UsersPage() {
           placeholder="Rechercher..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && load()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              setLoading(true);
+              setAppliedSearch(search);
+              setRefreshKey((key) => key + 1);
+            }
+          }}
           className="flex-1 px-4 py-3 rounded-xl bg-white border border-gray-200 focus:border-brand-yellow outline-none"
         />
         <select
           value={role}
-          onChange={(e) => setRole(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setRole(e.target.value);
+          }}
           className="px-4 py-3 rounded-xl bg-white border border-gray-200 focus:border-brand-yellow outline-none font-semibold"
         >
           <option value="all">Tous</option>

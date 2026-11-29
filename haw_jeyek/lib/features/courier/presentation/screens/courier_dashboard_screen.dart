@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../on_demand/data/repositories/courier_on_demand_repository.dart';
+import '../../on_demand/presentation/screens/courier_on_demand_detail_screen.dart';
 import '../providers/courier_provider.dart';
 import '../widgets/order_request_sheet.dart';
 import 'active_delivery_screen.dart';
 
 class CourierDashboardScreen extends StatefulWidget {
-  const CourierDashboardScreen({super.key});
+  final bool showPendingOfferDialog;
+
+  const CourierDashboardScreen({super.key, this.showPendingOfferDialog = true});
 
   @override
   State<CourierDashboardScreen> createState() => _CourierDashboardScreenState();
@@ -24,11 +28,23 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => const ActiveDeliveryScreen(),
-        ),
-      );
+      Widget destination = const ActiveDeliveryScreen();
+      try {
+        final assignments = await CourierOnDemandRepository()
+            .fetchMyAssignments();
+        for (final assignment in assignments) {
+          if (assignment.id == orderId && assignment.isActive) {
+            destination = CourierOnDemandDetailScreen(delivery: assignment);
+            break;
+          }
+        }
+      } catch (error) {
+        debugPrint('[Courier] Could not inspect on-demand assignment: $error');
+      }
+      if (!mounted) return;
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => destination));
       if (!mounted) return;
       _navigatingToDelivery = false;
       await context.read<CourierProvider>().refresh();
@@ -56,7 +72,9 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
 
     // ✅ Popup nouvelle offre
     final offer = provider.pendingOffer;
-    if (offer != null && offer.orderId != _shownOfferId) {
+    if (widget.showPendingOfferDialog &&
+        offer != null &&
+        offer.orderId != _shownOfferId) {
       _shownOfferId = offer.orderId;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
@@ -80,8 +98,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
           onRefresh: () => context.read<CourierProvider>().refresh(),
           color: AppColors.orangeDark,
           child: ListView(
-            // ✅ Padding bottom pour ne pas cacher le contenu sous la nav bar
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             children: [
               // Header
               Row(
@@ -168,17 +185,16 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
                   final ok = await context
                       .read<CourierProvider>()
                       .setAvailability(value);
-                  if (!ok && mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          provider.error ??
-                              'Impossible de changer la disponibilité.',
-                        ),
-                        backgroundColor: AppColors.danger,
+                  if (!context.mounted || ok) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        provider.error ??
+                            'Impossible de changer la disponibilité.',
                       ),
-                    );
-                  }
+                      backgroundColor: AppColors.danger,
+                    ),
+                  );
                 },
               ),
               const SizedBox(height: 20),
@@ -186,10 +202,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
               // Stats
               const Text(
                 'Aujourd\'hui',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 12),
               Row(
@@ -199,7 +212,7 @@ class _CourierDashboardScreenState extends State<CourierDashboardScreen> {
                       icon: Icons.payments_rounded,
                       label: 'Gains',
                       value:
-                      '${provider.stats.earningsToday.toStringAsFixed(2)} DT',
+                          '${provider.stats.earningsToday.toStringAsFixed(2)} DT',
                       color: AppColors.success,
                     ),
                   ),
@@ -252,12 +265,12 @@ class _AvailabilityCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: isAvailable
-            ? AppColors.success.withOpacity(0.08)
+            ? AppColors.success.withValues(alpha: 0.08)
             : Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         border: Border.all(
           color: isAvailable
-              ? AppColors.success.withOpacity(0.4)
+              ? AppColors.success.withValues(alpha: 0.4)
               : Colors.transparent,
           width: 1.5,
         ),
@@ -268,7 +281,7 @@ class _AvailabilityCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
+              color: color.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
             child: Icon(
@@ -289,8 +302,9 @@ class _AvailabilityCard extends StatelessWidget {
                   style: TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 16,
-                    color:
-                    isAvailable ? AppColors.success : Colors.grey.shade700,
+                    color: isAvailable
+                        ? AppColors.success
+                        : Colors.grey.shade700,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -320,7 +334,7 @@ class _AvailabilityCard extends StatelessWidget {
             Switch(
               value: isAvailable,
               onChanged: onChanged,
-              activeColor: AppColors.success,
+              activeThumbColor: AppColors.success,
             ),
         ],
       ),
@@ -355,7 +369,7 @@ class _StatCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: color, size: 20),
@@ -363,10 +377,7 @@ class _StatCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-            ),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
           ),
           Text(
             label,
@@ -386,10 +397,7 @@ class _ActiveOrderCard extends StatelessWidget {
   final String orderId;
   final VoidCallback onResume;
 
-  const _ActiveOrderCard({
-    required this.orderId,
-    required this.onResume,
-  });
+  const _ActiveOrderCard({required this.orderId, required this.onResume});
 
   @override
   Widget build(BuildContext context) {
@@ -408,7 +416,7 @@ class _ActiveOrderCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.15),
+                  color: Colors.black.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
@@ -460,10 +468,7 @@ class _ActiveOrderCard extends StatelessWidget {
               icon: const Icon(Icons.arrow_forward_rounded, size: 20),
               label: const Text(
                 'Reprendre',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 15,
-                ),
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
               ),
             ),
           ),

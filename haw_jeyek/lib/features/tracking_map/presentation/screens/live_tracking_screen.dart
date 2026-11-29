@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 
 import '../../../../core/network/socket_service.dart';
-import '../../../home_restaurant/data/repositories/store_repository.dart';
 import '../../../reviews/presentation/screens/post_delivery_review_screen.dart';
 import '../../data/models/tracking_models.dart';
 import '../../data/services/directions_service.dart';
@@ -378,7 +377,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: Colors.black.withValues(alpha: 0.08),
             blurRadius: 6,
           ),
         ],
@@ -468,7 +467,7 @@ class _EtaCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: Colors.black.withValues(alpha: 0.08),
             blurRadius: 20,
             offset: const Offset(0, 6),
           ),
@@ -482,7 +481,7 @@ class _EtaCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withOpacity(0.1),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(_statusIcon, color: theme.colorScheme.primary),

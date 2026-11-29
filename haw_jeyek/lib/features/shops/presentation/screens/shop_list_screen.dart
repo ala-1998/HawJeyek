@@ -20,7 +20,11 @@ class _ShopListScreenState extends State<ShopListScreen> {
 
   static const List<({String type, String label, IconData icon})> _types = [
     (type: 'all', label: 'Tout', icon: Icons.apps_rounded),
-    (type: 'supermarket', label: 'Supermarché', icon: Icons.shopping_cart_rounded),
+    (
+      type: 'supermarket',
+      label: 'Supermarché',
+      icon: Icons.shopping_cart_rounded,
+    ),
     (type: 'pharmacy', label: 'Pharmacie', icon: Icons.local_pharmacy_rounded),
     (type: 'bakery', label: 'Boulangerie', icon: Icons.bakery_dining_rounded),
     (type: 'greengrocer', label: 'Primeur', icon: Icons.eco_rounded),
@@ -79,14 +83,16 @@ class _ShopListScreenState extends State<ShopListScreen> {
           final items = (res.data['data']['items'] as List?) ?? const [];
           for (final e in items) {
             final m = e as Map<String, dynamic>;
-            allItems.add(_ShopItem(
-              id: m['_id'].toString(),
-              name: m['name'].toString(),
-              description: (m['description'] ?? '').toString(),
-              price: (m['price'] as num?)?.toDouble() ?? 0,
-              image: (m['image'] ?? '').toString(),
-              type: type,
-            ));
+            allItems.add(
+              _ShopItem(
+                id: m['_id'].toString(),
+                name: m['name'].toString(),
+                description: (m['description'] ?? '').toString(),
+                price: (m['price'] as num?)?.toDouble() ?? 0,
+                image: (m['image'] ?? '').toString(),
+                type: type,
+              ),
+            );
           }
         } catch (_) {}
       }
@@ -96,10 +102,12 @@ class _ShopListScreenState extends State<ShopListScreen> {
       final filtered = search.isEmpty
           ? allItems
           : allItems
-          .where((i) =>
-      i.name.toLowerCase().contains(search) ||
-          i.description.toLowerCase().contains(search))
-          .toList();
+                .where(
+                  (i) =>
+                      i.name.toLowerCase().contains(search) ||
+                      i.description.toLowerCase().contains(search),
+                )
+                .toList();
 
       if (!mounted) return;
       setState(() {
@@ -138,10 +146,7 @@ class _ShopListScreenState extends State<ShopListScreen> {
     _doAdd(item, depot);
   }
 
-  Future<void> _confirmReplaceCart(
-      _ShopItem item,
-      _DepotInfo depot,
-      ) async {
+  Future<void> _confirmReplaceCart(_ShopItem item, _DepotInfo depot) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -308,7 +313,7 @@ class _ShopListScreenState extends State<ShopListScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 itemCount: _types.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) {
                   final t = _types[i];
                   final selected = t.type == _selectedType;
@@ -322,10 +327,8 @@ class _ShopListScreenState extends State<ShopListScreen> {
                       duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
-                        color:
-                        selected ? AppColors.black : Colors.white,
-                        borderRadius:
-                        BorderRadius.circular(AppRadius.pill),
+                        color: selected ? AppColors.black : Colors.white,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
                       child: Row(
                         children: [
@@ -413,7 +416,7 @@ class _ShopListScreenState extends State<ShopListScreen> {
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: AppColors.yellow.withOpacity(0.15),
+                    color: AppColors.yellow.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -444,7 +447,7 @@ class _ShopListScreenState extends State<ShopListScreen> {
       onRefresh: _load,
       color: AppColors.orangeDark,
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 140),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
         itemCount: _items.length,
         itemBuilder: (_, i) {
           final item = _items[i];
@@ -528,12 +531,9 @@ class _ItemCard extends StatelessWidget {
           // Badge catégorie
           if (depot != null)
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 3,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: AppColors.yellow.withOpacity(0.2),
+                color: AppColors.yellow.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -555,10 +555,10 @@ class _ItemCard extends StatelessWidget {
                   height: 76,
                   child: item.image.isNotEmpty
                       ? Image.network(
-                    item.image,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _fallback(),
-                  )
+                          item.image,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _fallback(),
+                        )
                       : _fallback(),
                 ),
               ),

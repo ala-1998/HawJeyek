@@ -4,6 +4,7 @@ import { fetchStoreItems, createItem, fetchStores } from '../api/admin.api';
 import type { MenuItem, Store } from '../api/types';
 import { Plus, Trash2, ArrowLeft, X } from 'lucide-react';
 import ImageUpload from '../components/ImageUpload';
+import { getErrorMessage } from '../api/errorMessage';
 
 export default function StoreDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -30,8 +31,25 @@ export default function StoreDetailPage() {
   }
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    if (!id) return;
+
+    Promise.all([fetchStores(), fetchStoreItems(id)])
+      .then(([allStores, itemsData]) => {
+        if (!active) return;
+        setStore(allStores.find((s) => s._id === id) ?? null);
+        setItems(itemsData);
+      })
+      .catch((error: unknown) => {
+        if (active) console.error(error);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   if (loading) {
@@ -200,8 +218,8 @@ function CreateItemModal({
         isAvailable: form.isAvailable,
       });
       onSuccess();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Erreur');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Erreur'));
     } finally {
       setSaving(false);
     }

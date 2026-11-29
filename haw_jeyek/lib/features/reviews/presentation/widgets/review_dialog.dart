@@ -236,7 +236,7 @@ class _ReviewDialogState extends State<ReviewDialog> {
                           }
                         });
                       },
-                      selectedColor: theme.colorScheme.primary.withOpacity(0.15),
+                      selectedColor: theme.colorScheme.primary.withValues(alpha: 0.15),
                       checkmarkColor: theme.colorScheme.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
@@ -271,7 +271,7 @@ class _ReviewDialogState extends State<ReviewDialog> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   filled: true,
-                  fillColor: Colors.grey.withOpacity(0.04),
+                  fillColor: Colors.grey.withValues(alpha: 0.04),
                 ),
               ),
               const SizedBox(height: 8),

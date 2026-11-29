@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/providers/locale_provider.dart';
 import 'core/network/api_service.dart';
 import 'core/network/socket_service.dart';
 import 'core/theme/app_theme.dart';
@@ -14,18 +15,24 @@ import 'features/home_restaurant/presentation/screens/client_shell_screen.dart';
 import 'features/merchant/presentation/providers/merchant_menu_provider.dart';
 import 'features/merchant/presentation/providers/merchant_provider.dart';
 import 'features/merchant/presentation/screens/merchant_home_screen.dart';
+import 'features/merchant/presentation/screens/merchant_shell_screen.dart';
 import 'features/order_cart/presentation/providers/cart_provider.dart';
 import 'features/order_cart/presentation/providers/client_orders_provider.dart';
 import 'features/order_cart/presentation/screens/checkout_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
+import 'l10n/generated/app_localizations.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const HawJeyekApp());
+  final localeProvider = LocaleProvider();
+  await localeProvider.loadSavedLocale();
+  runApp(HawJeyekApp(localeProvider: localeProvider));
 }
 
 class HawJeyekApp extends StatefulWidget {
-  const HawJeyekApp({super.key});
+  final LocaleProvider localeProvider;
+
+  const HawJeyekApp({super.key, required this.localeProvider});
 
   @override
   State<HawJeyekApp> createState() => _HawJeyekAppState();
@@ -48,6 +55,7 @@ class _HawJeyekAppState extends State<HawJeyekApp> {
   @override
   void dispose() {
     SocketService.instance.dispose();
+    widget.localeProvider.dispose();
     super.dispose();
   }
 
@@ -55,6 +63,9 @@ class _HawJeyekAppState extends State<HawJeyekApp> {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider<LocaleProvider>.value(
+          value: widget.localeProvider,
+        ),
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => CartProvider()),
         ChangeNotifierProvider(create: (_) => ClientOrdersProvider()),
@@ -62,21 +73,26 @@ class _HawJeyekAppState extends State<HawJeyekApp> {
         ChangeNotifierProvider(create: (_) => MerchantMenuProvider()),
         ChangeNotifierProvider(create: (_) => CourierProvider()),
       ],
-      child: MaterialApp(
-        title: 'HawJeyek',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        initialRoute: SplashScreen.routeName,
-        routes: {
-          SplashScreen.routeName: (_) => const SplashScreen(),
-          LoginScreen.routeName: (_) => const LoginScreen(),
-          RegisterScreen.routeName: (_) => const RegisterScreen(),
-          ClientShellScreen.routeName: (_) => const ClientShellScreen(),
-          CheckoutScreen.routeName: (_) => const CheckoutScreen(),
-          MerchantHomeScreen.routeName: (_) => const MerchantHomeScreen(),
-          '/courier/home': (_) => const CourierShellScreen(),
-          ProfileScreen.routeName: (_) => const ProfileScreen(),
-        },
+      child: Consumer<LocaleProvider>(
+        builder: (context, localeProvider, _) => MaterialApp(
+          title: 'HawJeyek',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          locale: localeProvider.locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          initialRoute: SplashScreen.routeName,
+          routes: {
+            SplashScreen.routeName: (_) => const SplashScreen(),
+            LoginScreen.routeName: (_) => const LoginScreen(),
+            RegisterScreen.routeName: (_) => const RegisterScreen(),
+            ClientShellScreen.routeName: (_) => const ClientShellScreen(),
+            CheckoutScreen.routeName: (_) => const CheckoutScreen(),
+            MerchantHomeScreen.routeName: (_) => const MerchantShellScreen(),
+            '/courier/home': (_) => const CourierShellScreen(),
+            ProfileScreen.routeName: (_) => const ProfileScreen(),
+          },
+        ),
       ),
     );
   }

@@ -16,7 +16,7 @@ class DirectionsService {
   static const Duration _cacheTtl = Duration(minutes: 3);
   final Map<String, DateTime> _cacheTime = {};
 
-  static const String _apiKey = 'TON_GOOGLE_MAPS_API_KEY';
+  static const String _apiKey = String.fromEnvironment('GOOGLE_MAPS_API_KEY');
 
   /// Récupère la polyline entre deux points.
   /// Cache hit si les 2 endpoints sont à <100m de la dernière requête.

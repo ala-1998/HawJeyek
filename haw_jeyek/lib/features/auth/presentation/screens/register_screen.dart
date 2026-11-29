@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/hawjeyek_logo.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 import '../providers/auth_provider.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -26,20 +27,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
 
-  static const List<_RoleOption> _roles = [
+  List<_RoleOption> _roles(AppLocalizations l10n) => [
     _RoleOption(
       value: 'client',
-      label: 'Client',
+      label: l10n.clientRole,
       icon: Icons.shopping_bag_outlined,
     ),
     _RoleOption(
       value: 'courier',
-      label: 'Livreur',
+      label: l10n.courierRole,
       icon: Icons.delivery_dining_outlined,
     ),
     _RoleOption(
       value: 'merchant',
-      label: 'Commerçant',
+      label: l10n.merchantRole,
       icon: Icons.storefront_outlined,
     ),
   ];
@@ -55,54 +56,59 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   String? _validateName(String? value) {
+    final l10n = AppLocalizations.of(context)!;
     if (value == null || value.trim().isEmpty) {
-      return 'Veuillez saisir votre nom complet';
+      return l10n.validationNameRequired;
     }
     if (value.trim().length < 3) {
-      return 'Le nom doit contenir au moins 3 caractères';
+      return l10n.validationNameMin;
     }
     return null;
   }
 
   String? _validateEmail(String? value) {
+    final l10n = AppLocalizations.of(context)!;
     if (value == null || value.trim().isEmpty) {
-      return 'Veuillez saisir votre email';
+      return l10n.validationEmailRequired;
     }
     final regex = RegExp(r'^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,}$');
     if (!regex.hasMatch(value.trim())) {
-      return 'Format d\'email invalide';
+      return l10n.validationEmailInvalid;
     }
     return null;
   }
 
   String? _validatePhone(String? value) {
+    final l10n = AppLocalizations.of(context)!;
     if (value == null || value.trim().isEmpty) {
-      return 'Veuillez saisir votre numéro';
+      return l10n.validationPhoneRequired;
     }
     final cleaned = value.replaceAll(RegExp(r'\s+'), '');
     final regex = RegExp(r'^\+?[0-9]{8,15}$');
     if (!regex.hasMatch(cleaned)) {
-      return 'Numéro de téléphone invalide';
+      return l10n.validationPhoneInvalid;
     }
     return null;
   }
 
   String? _validatePassword(String? value) {
+    final l10n = AppLocalizations.of(context)!;
     if (value == null || value.isEmpty) {
-      return 'Veuillez saisir un mot de passe';
+      return l10n.validationPasswordRequired;
     }
     if (value.length < 6) {
-      return 'Au moins 6 caractères requis';
+      return l10n.validationPasswordMin;
     }
     return null;
   }
 
   String? _validateConfirm(String? value) {
+    final l10n = AppLocalizations.of(context)!;
     if (value == null || value.isEmpty) {
-      return 'Veuillez confirmer';
+      return l10n.validationConfirmPassword;
     }
     if (value != _passwordController.text) {
-      return 'Les mots de passe ne correspondent pas';
+      return l10n.validationPasswordsMismatch;
     }
     return null;
   }
@@ -126,9 +132,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (success && auth.user != null) {
       _redirectByRole(auth.user!.role);
     } else {
+      final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(auth.errorMessage ?? 'Échec de l\'inscription'),
+          content: Text(auth.errorMessage ?? l10n.registerFailed),
           backgroundColor: AppColors.danger,
           behavior: SnackBarBehavior.floating,
         ),
@@ -139,23 +146,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void _redirectByRole(String role) {
     switch (role) {
       case 'courier':
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/courier/home',
-              (route) => false,
-        );
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil('/courier/home', (route) => false);
         break;
       case 'merchant':
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/merchant/home',
-              (route) => false,
-        );
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil('/merchant/home', (route) => false);
         break;
       case 'client':
       default:
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/client/home',
-              (route) => false,
-        );
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil('/client/home', (route) => false);
         break;
     }
   }
@@ -164,6 +168,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -174,8 +179,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
-          'Créer un compte',
+        title: Text(
+          l10n.registerTitle,
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
       ),
@@ -199,7 +204,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.yellow.withOpacity(0.3),
+                              color: AppColors.yellow.withValues(alpha: 0.3),
                               blurRadius: 24,
                               spreadRadius: 2,
                               offset: const Offset(0, 6),
@@ -211,13 +216,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    const Center(
-                      child: HawJeyekWordmark(fontSize: 26),
-                    ),
+                    const Center(child: HawJeyekWordmark(fontSize: 26)),
                     const SizedBox(height: 6),
 
                     Text(
-                      'Rejoignez la communauté HawJeyek',
+                      l10n.registerSubtitle,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -229,14 +232,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     // Rôle
                     Text(
-                      'Je m\'inscris en tant que',
+                      l10n.registerAs,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w900,
                       ),
                     ),
                     const SizedBox(height: 12),
                     _RoleSelector(
-                      roles: _roles,
+                      roles: _roles(l10n),
                       selected: _selectedRole,
                       onChanged: (value) =>
                           setState(() => _selectedRole = value),
@@ -250,7 +253,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       textCapitalization: TextCapitalization.words,
                       validator: _validateName,
                       decoration: InputDecoration(
-                        labelText: 'Nom complet',
+                        labelText: l10n.fullName,
                         prefixIcon: const Icon(
                           Icons.person_outline_rounded,
                           color: AppColors.orangeDark,
@@ -283,7 +286,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       textInputAction: TextInputAction.next,
                       validator: _validateEmail,
                       decoration: InputDecoration(
-                        labelText: 'Email',
+                        labelText: l10n.email,
                         prefixIcon: const Icon(
                           Icons.email_outlined,
                           color: AppColors.orangeDark,
@@ -316,8 +319,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       textInputAction: TextInputAction.next,
                       validator: _validatePhone,
                       decoration: InputDecoration(
-                        labelText: 'Téléphone',
-                        hintText: '+216 XX XXX XXX',
+                        labelText: l10n.phone,
+                        hintText: l10n.phoneHint,
                         prefixIcon: const Icon(
                           Icons.phone_outlined,
                           color: AppColors.orangeDark,
@@ -350,7 +353,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       textInputAction: TextInputAction.next,
                       validator: _validatePassword,
                       decoration: InputDecoration(
-                        labelText: 'Mot de passe',
+                        labelText: l10n.password,
                         prefixIcon: const Icon(
                           Icons.lock_outline_rounded,
                           color: AppColors.orangeDark,
@@ -363,7 +366,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             color: Colors.grey.shade500,
                           ),
                           onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
+                            () => _obscurePassword = !_obscurePassword,
                           ),
                         ),
                         filled: true,
@@ -395,7 +398,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       validator: _validateConfirm,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Confirmer le mot de passe',
+                        labelText: l10n.confirmPassword,
                         prefixIcon: const Icon(
                           Icons.lock_reset_rounded,
                           color: AppColors.orangeDark,
@@ -408,7 +411,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             color: Colors.grey.shade500,
                           ),
                           onPressed: () => setState(
-                                () => _obscureConfirm = !_obscureConfirm,
+                            () => _obscureConfirm = !_obscureConfirm,
                           ),
                         ),
                         filled: true,
@@ -437,11 +440,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       height: 56,
                       child: AppGradientButton(
                         label: auth.isLoading
-                            ? 'Création...'
-                            : 'Créer mon compte',
-                        icon: auth.isLoading
-                            ? null
-                            : Icons.person_add_rounded,
+                            ? l10n.creatingAccount
+                            : l10n.createMyAccount,
+                        icon: auth.isLoading ? null : Icons.person_add_rounded,
                         onPressed: auth.isLoading ? null : _submit,
                       ),
                     ),
@@ -451,8 +452,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.orangeDark,
                       ),
-                      child: const Text(
-                        'J\'ai déjà un compte',
+                      child: Text(
+                        l10n.alreadyAccount,
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -508,7 +509,7 @@ class _RoleSelector extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? AppColors.yellow.withOpacity(0.15)
+                      ? AppColors.yellow.withValues(alpha: 0.15)
                       : AppColors.surface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(

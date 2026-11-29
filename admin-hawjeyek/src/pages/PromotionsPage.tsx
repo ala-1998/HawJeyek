@@ -12,6 +12,7 @@ import {
   deletePromotion,
 } from '../api/promotions.api';
 import ImageUpload from '../components/ImageUpload';
+import { getErrorMessage } from '../api/errorMessage';
 
 const emptyForm: PromotionInput = {
   storeId: '',
@@ -52,9 +53,9 @@ export default function PromotionsPage() {
       if (rests.length === 0) {
         setError("Attention : Aucun restaurant trouvé en base de données. Ajoutez-en un d'abord.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error(e);
-      const msg = e.response?.data?.message || e.message || 'Erreur chargement';
+      const msg = getErrorMessage(e, 'Erreur chargement');
       setError(`Erreur API : ${msg}`);
     } finally {
       setLoading(false);
@@ -62,7 +63,29 @@ export default function PromotionsPage() {
   };
 
   useEffect(() => {
-    load();
+    let active = true;
+
+    Promise.all([fetchPromotions(), fetchRestaurants()])
+      .then(([promos, rests]) => {
+        if (!active) return;
+        setPromotions(promos);
+        setRestaurants(rests);
+        if (rests.length === 0) {
+          setError("Attention : Aucun restaurant trouvé en base de données. Ajoutez-en un d'abord.");
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        console.error(loadError);
+        setError(`Erreur API : ${getErrorMessage(loadError, 'Erreur chargement')}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const openCreate = () => {
@@ -109,9 +132,8 @@ export default function PromotionsPage() {
       }
       setShowModal(false);
       await load();
-    } catch (e: any) {
-      const msg = e.response?.data?.message || e.message || 'Erreur sauvegarde';
-      setError(msg);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e, 'Erreur sauvegarde'));
     } finally {
       setSaving(false);
     }

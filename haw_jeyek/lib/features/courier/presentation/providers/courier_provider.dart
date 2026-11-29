@@ -14,7 +14,6 @@ class CourierProvider extends ChangeNotifier {
   }
   bool _disposed = false;
 
-
   final CourierRepository _repository = CourierRepository();
   final SocketService _socket = SocketService.instance;
 
@@ -60,7 +59,7 @@ class CourierProvider extends ChangeNotifier {
     try {
       final data = await _repository.fetchPendingOffer();
       if (data == null) return;
-      if (_disposed) return;   // ✅ Utilise _disposed au lieu de mounted
+      if (_disposed) return; // ✅ Utilise _disposed au lieu de mounted
 
       _pendingOffer = PendingOrderOffer.fromJson(data);
       _startOfferTimer();
@@ -110,7 +109,9 @@ class CourierProvider extends ChangeNotifier {
         return _tunisFallback();
       }
       return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
     } catch (_) {
       return _tunisFallback();
@@ -169,10 +170,7 @@ class CourierProvider extends ChangeNotifier {
     final offer = _pendingOffer;
     if (offer == null) return false;
     try {
-      await _repository.acceptOrder(
-        offer.orderId,
-        etaMinutes: etaMinutes,
-      );
+      await _repository.acceptOrder(offer.orderId, etaMinutes: etaMinutes);
       _socket.emitOrderClaimed(offer.orderId);
       _pendingOffer = null;
       _offerTimer?.cancel();

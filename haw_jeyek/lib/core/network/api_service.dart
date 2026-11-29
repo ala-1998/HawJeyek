@@ -32,13 +32,27 @@ class ApiService {
   static const int _port = 5000;
   static const String _apiPath = '/api';
   static const String _tokenKey = 'hawjeyek_auth_token';
+  static const String _configuredApiUrl = String.fromEnvironment(
+    'API_BASE_URL',
+  );
 
   late final Dio _dio;
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   Dio get dio => _dio;
 
-  static String get baseUrl => 'http://${_resolveHost()}:$_port$_apiPath';
+  static String get baseUrl {
+    if (_configuredApiUrl.isNotEmpty) {
+      if (kReleaseMode && !_configuredApiUrl.startsWith('https://')) {
+        throw StateError('API_BASE_URL must use HTTPS in release builds.');
+      }
+      return _configuredApiUrl;
+    }
+    if (kReleaseMode) {
+      throw StateError('Set API_BASE_URL for release builds.');
+    }
+    return 'http://${_resolveHost()}:$_port$_apiPath';
+  }
 
   static String _resolveHost() {
     if (kIsWeb) return _defaultHost;

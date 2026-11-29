@@ -17,17 +17,39 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('all');
+  const [error, setError] = useState('');
 
-  async function load() {
+  function changeStatus(nextStatus: string) {
+    if (nextStatus === status) return;
     setLoading(true);
-    const data = await fetchOrders({ status });
-    setOrders(data);
-    setLoading(false);
+    setStatus(nextStatus);
   }
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    fetchOrders({ status })
+      .then((data) => {
+        if (active) {
+          setOrders(data);
+          setError('');
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'Impossible de charger les commandes.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [status]);
 
   return (
@@ -39,7 +61,7 @@ export default function OrdersPage() {
 
       <div className="flex gap-2 mb-6 flex-wrap">
         <button
-          onClick={() => setStatus('all')}
+          onClick={() => changeStatus('all')}
           className={`px-4 py-2 rounded-full font-bold text-sm ${
             status === 'all' ? 'bg-black text-brand-yellow' : 'bg-white'
           }`}
@@ -49,7 +71,7 @@ export default function OrdersPage() {
         {Object.keys(STATUS_COLORS).map((s) => (
           <button
             key={s}
-            onClick={() => setStatus(s)}
+            onClick={() => changeStatus(s)}
             className={`px-4 py-2 rounded-full font-bold text-sm ${
               status === s ? 'bg-black text-brand-yellow' : 'bg-white'
             }`}
@@ -58,6 +80,12 @@ export default function OrdersPage() {
           </button>
         ))}
       </div>
+
+      {error && (
+        <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
         <table className="w-full">

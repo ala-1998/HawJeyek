@@ -102,33 +102,32 @@ class _ClientOrdersScreenState extends State<ClientOrdersScreen>
                 color: AppColors.orangeDark,
                 child: provider.loading && provider.orders.isEmpty
                     ? const Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.orangeDark,
-                  ),
-                )
+                        child: CircularProgressIndicator(
+                          color: AppColors.orangeDark,
+                        ),
+                      )
                     : TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _OrdersList(
-                      orders: provider.activeOrders,
-                      emptyIcon: Icons.receipt_long_rounded,
-                      emptyLabel:
-                      'Aucune commande en cours.\nPassez votre première commande !',
-                      onTrack: (o) => _openTracking(o),
-                      onCall: (p) => _call(p),
-                      onReview: null,
-                      onCancel: (o) => _cancelOrder(o),   // ✅ AJOUTÉ
-                    ),
-                    _OrdersList(
-                      orders: provider.pastOrders,
-                      emptyIcon: Icons.history_rounded,
-                      emptyLabel:
-                      'Aucune commande dans l\'historique.',
-                      onReorder: (o) => _reorder(o),
-                      onReview: (o) => _openReview(o),
-                    ),
-                  ],
-                ),
+                        controller: _tabController,
+                        children: [
+                          _OrdersList(
+                            orders: provider.activeOrders,
+                            emptyIcon: Icons.receipt_long_rounded,
+                            emptyLabel:
+                                'Aucune commande en cours.\nPassez votre première commande !',
+                            onTrack: (o) => _openTracking(o),
+                            onCall: (p) => _call(p),
+                            onReview: null,
+                            onCancel: (o) => _cancelOrder(o), // ✅ AJOUTÉ
+                          ),
+                          _OrdersList(
+                            orders: provider.pastOrders,
+                            emptyIcon: Icons.history_rounded,
+                            emptyLabel: 'Aucune commande dans l\'historique.',
+                            onReorder: (o) => _reorder(o),
+                            onReview: (o) => _openReview(o),
+                          ),
+                        ],
+                      ),
               ),
             ),
           ],
@@ -139,9 +138,7 @@ class _ClientOrdersScreenState extends State<ClientOrdersScreen>
 
   void _openTracking(ClientOrderSummary order) {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => OrderTrackingScreen(order: order),
-      ),
+      MaterialPageRoute(builder: (_) => OrderTrackingScreen(order: order)),
     );
   }
 
@@ -186,9 +183,7 @@ class _ClientOrdersScreenState extends State<ClientOrdersScreen>
               child: const Text('Annuler'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.black,
-              ),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.black),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Remplacer'),
             ),
@@ -201,11 +196,13 @@ class _ClientOrdersScreenState extends State<ClientOrdersScreen>
 
     try {
       for (final item in order.items) {
-        final optionsSum =
-        item.selectedOptions.fold<double>(0, (s, o) => s + o.price);
+        final optionsSum = item.selectedOptions.fold<double>(
+          0,
+          (s, o) => s + o.price,
+        );
         final basePrice = (item.unitPrice - optionsSum)
             .clamp(0.0, double.infinity)
-            .toDouble();   // ✅ .toDouble() ajouté
+            .toDouble(); // ✅ .toDouble() ajouté
 
         final menuItem = MenuItemModel(
           id: item.menuItemId,
@@ -255,6 +252,7 @@ class _ClientOrdersScreenState extends State<ClientOrdersScreen>
     final uri = Uri(scheme: 'tel', path: phone);
     if (await canLaunchUrl(uri)) await launchUrl(uri);
   }
+
   Future<void> _cancelOrder(ClientOrderSummary order) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -266,9 +264,7 @@ class _ClientOrdersScreenState extends State<ClientOrdersScreen>
           'Annuler la commande ?',
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
-        content: const Text(
-          'La commande sera définitivement annulée.',
-        ),
+        content: const Text('La commande sera définitivement annulée.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -322,7 +318,7 @@ class _OrdersList extends StatelessWidget {
   final void Function(ClientOrderSummary)? onReorder;
   final void Function(ClientOrderSummary)? onReview;
   final void Function(String phone)? onCall;
-  final void Function(ClientOrderSummary)? onCancel;   // ✅ AJOUTÉ
+  final void Function(ClientOrderSummary)? onCancel; // ✅ AJOUTÉ
 
   const _OrdersList({
     required this.orders,
@@ -332,7 +328,7 @@ class _OrdersList extends StatelessWidget {
     this.onReorder,
     this.onReview,
     this.onCall,
-    this.onCancel,                                     // ✅ AJOUTÉ
+    this.onCancel, // ✅ AJOUTÉ
   });
 
   @override
@@ -348,14 +344,10 @@ class _OrdersList extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: AppColors.yellow.withOpacity(0.15),
+                    color: AppColors.yellow.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    emptyIcon,
-                    size: 48,
-                    color: AppColors.orangeDark,
-                  ),
+                  child: Icon(emptyIcon, size: 48, color: AppColors.orangeDark),
                 ),
                 const SizedBox(height: 16),
                 Padding(
@@ -380,7 +372,7 @@ class _OrdersList extends StatelessWidget {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
       itemCount: orders.length,
       itemBuilder: (_, i) {
         final order = orders[i];
@@ -394,7 +386,9 @@ class _OrdersList extends StatelessWidget {
             onCall: onCall == null
                 ? null
                 : () => onCall!(order.courierPhone ?? ''),
-            onCancel: onCancel == null ? null : () => onCancel!(order),   // ✅ AJOUTÉ
+            onCancel: onCancel == null
+                ? null
+                : () => onCancel!(order), // ✅ AJOUTÉ
           ),
         );
       },
@@ -408,7 +402,7 @@ class _OrderCard extends StatelessWidget {
   final VoidCallback? onReorder;
   final VoidCallback? onReview;
   final VoidCallback? onCall;
-  final VoidCallback? onCancel;   // ✅ AJOUTÉ
+  final VoidCallback? onCancel; // ✅ AJOUTÉ
 
   const _OrderCard({
     required this.order,
@@ -416,7 +410,7 @@ class _OrderCard extends StatelessWidget {
     this.onReorder,
     this.onReview,
     this.onCall,
-    this.onCancel,                // ✅ AJOUTÉ
+    this.onCancel, // ✅ AJOUTÉ
   });
 
   @override
@@ -429,7 +423,7 @@ class _OrderCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: isActive
-            ? Border.all(color: statusColor.withOpacity(0.3), width: 1.5)
+            ? Border.all(color: statusColor.withValues(alpha: 0.3), width: 1.5)
             : null,
       ),
       child: Column(
@@ -446,7 +440,7 @@ class _OrderCard extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.12),
+                    color: statusColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -495,13 +489,13 @@ class _OrderCard extends StatelessWidget {
                   child: SizedBox(
                     width: 52,
                     height: 52,
-                    child: order.storeImage != null &&
-                        order.storeImage!.isNotEmpty
+                    child:
+                        order.storeImage != null && order.storeImage!.isNotEmpty
                         ? Image.network(
-                      order.storeImage!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _fallbackImage(),
-                    )
+                            order.storeImage!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => _fallbackImage(),
+                          )
                         : _fallbackImage(),
                   ),
                 ),
@@ -594,11 +588,7 @@ class _OrderCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.access_time_rounded,
-                    size: 16,
-                    color: statusColor,
-                  ),
+                  Icon(Icons.access_time_rounded, size: 16, color: statusColor),
                   const SizedBox(width: 6),
                   Text(
                     _etaLabel(order.status, order.etaMinutes),
@@ -619,7 +609,7 @@ class _OrderCard extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.yellow.withOpacity(0.15),
+                  color: AppColors.yellow.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Row(
@@ -678,10 +668,7 @@ class _OrderCard extends StatelessWidget {
           ],
 
           // Actions
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: _buildActions(),
-          ),
+          Padding(padding: const EdgeInsets.all(14), child: _buildActions()),
         ],
       ),
     );
@@ -699,7 +686,8 @@ class _OrderCard extends StatelessWidget {
 
   Widget _buildActions() {
     // ✅ Peut annuler : CREATED, ASSIGNING_DRIVER, DRIVER_ACCEPTED, ACCEPTED_BY_RESTAURANT
-    final canCancel = order.status == 'CREATED' ||
+    final canCancel =
+        order.status == 'CREATED' ||
         order.status == 'ASSIGNING_DRIVER' ||
         order.status == 'DRIVER_ACCEPTED' ||
         order.status == 'ACCEPTED_BY_RESTAURANT';
@@ -725,10 +713,7 @@ class _OrderCard extends StatelessWidget {
                 label: const Text('Annuler la commande'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.danger,
-                  side: const BorderSide(
-                    color: AppColors.danger,
-                    width: 1.5,
-                  ),
+                  side: const BorderSide(color: AppColors.danger, width: 1.5),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
@@ -794,7 +779,7 @@ class _OrderCard extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.warning.withOpacity(0.1),
+          color: AppColors.warning.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(

@@ -5,6 +5,8 @@ import {
   Users,
   ShoppingBag,
   Package,
+  CircleDollarSign,
+  TicketPercent,
   LogOut,
 } from 'lucide-react';
 
@@ -13,7 +15,9 @@ const links = [
   { to: '/users', label: 'Utilisateurs', icon: Users },
   { to: '/categories', label: 'Catégories', icon: Package },
   { to: '/promotions', label: 'Promotions', icon: '📣' },
+  { to: '/promo-codes', label: 'Codes promo', icon: TicketPercent },
   { to: '/orders', label: 'Commandes', icon: ShoppingBag },
+  { to: '/finances', label: 'Finances', icon: CircleDollarSign },
 ];
 
 export default function Sidebar() {

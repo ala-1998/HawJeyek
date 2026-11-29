@@ -195,7 +195,7 @@ class _ShopDetailScreenState extends State<ShopDetailScreen> {
                     Image.network(
                       shop.image,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
+                      errorBuilder: (_, _, _) =>
                           Container(color: AppColors.surface),
                     )
                   else
@@ -385,7 +385,7 @@ class _ItemCard extends StatelessWidget {
                 child: Image.network(
                   item.image,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
+                  errorBuilder: (_, _, _) => Container(
                     color: AppColors.surface,
                     child: const Icon(Icons.shopping_bag_outlined),
                   ),

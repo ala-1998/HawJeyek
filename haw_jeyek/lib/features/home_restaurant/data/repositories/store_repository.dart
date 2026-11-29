@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import '../../../../core/network/api_service.dart';
 import '../models/store_model.dart';
 

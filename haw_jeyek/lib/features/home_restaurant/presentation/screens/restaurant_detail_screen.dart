@@ -148,7 +148,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                     Image.network(
                       store.image,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
+                      errorBuilder: (_, _, _) =>
                           Container(color: AppColors.surface),
                     )
                   else
@@ -473,7 +473,7 @@ class _MenuItemCard extends StatelessWidget {
                 child: Image.network(
                   item.image,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
+                  errorBuilder: (_, _, _) => Container(
                     color: AppColors.surface,
                     child: const Icon(
                       Icons.restaurant_rounded,
@@ -786,7 +786,7 @@ class _OptionRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.yellow.withOpacity(0.12)
+              ? AppColors.yellow.withValues(alpha: 0.12)
               : AppColors.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(

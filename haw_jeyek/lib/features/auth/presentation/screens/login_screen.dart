@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/hawjeyek_logo.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import 'register_screen.dart';
 
@@ -29,22 +30,24 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   String? _validateEmail(String? value) {
+    final l10n = AppLocalizations.of(context)!;
     if (value == null || value.trim().isEmpty) {
-      return 'Veuillez saisir votre email';
+      return l10n.validationEmailRequired;
     }
     final regex = RegExp(r'^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,}$');
     if (!regex.hasMatch(value.trim())) {
-      return 'Format d\'email invalide';
+      return l10n.validationEmailInvalid;
     }
     return null;
   }
 
   String? _validatePassword(String? value) {
+    final l10n = AppLocalizations.of(context)!;
     if (value == null || value.isEmpty) {
-      return 'Veuillez saisir votre mot de passe';
+      return l10n.validationPasswordRequired;
     }
     if (value.length < 6) {
-      return 'Au moins 6 caractères';
+      return l10n.validationPasswordMin;
     }
     return null;
   }
@@ -65,9 +68,10 @@ class _LoginScreenState extends State<LoginScreen> {
     if (success && auth.user != null) {
       _redirectByRole(auth.user!.role);
     } else {
+      final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(auth.errorMessage ?? 'Échec de la connexion'),
+          content: Text(auth.errorMessage ?? l10n.loginFailed),
           backgroundColor: AppColors.danger,
           behavior: SnackBarBehavior.floating,
         ),
@@ -78,23 +82,20 @@ class _LoginScreenState extends State<LoginScreen> {
   void _redirectByRole(String role) {
     switch (role) {
       case 'courier':
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/courier/home',
-              (route) => false,
-        );
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil('/courier/home', (route) => false);
         break;
       case 'merchant':
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/merchant/home',
-              (route) => false,
-        );
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil('/merchant/home', (route) => false);
         break;
       case 'client':
       default:
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/client/home',
-              (route) => false,
-        );
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil('/client/home', (route) => false);
         break;
     }
   }
@@ -102,6 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -125,7 +127,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.yellow.withOpacity(0.35),
+                              color: AppColors.yellow.withValues(alpha: 0.35),
                               blurRadius: 40,
                               spreadRadius: 6,
                               offset: const Offset(0, 10),
@@ -139,12 +141,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 32),
 
                     // ========== WORDMARK CENTRÉ ==========
-                    const Center(
-                      child: HawJeyekWordmark(fontSize: 34),
-                    ),
+                    const Center(child: HawJeyekWordmark(fontSize: 34)),
                     const SizedBox(height: 10),
                     Text(
-                      'Livraison rapide & fiable',
+                      l10n.fastDeliveryReliable,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13.5,
@@ -168,8 +168,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Text(
-                          'Connexion',
+                        Text(
+                          l10n.loginTitle,
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
@@ -182,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Padding(
                       padding: const EdgeInsets.only(left: 14),
                       child: Text(
-                        'Accédez à votre compte HawJeyek',
+                        l10n.loginSubtitle,
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Colors.grey.shade500,
@@ -200,8 +200,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       autofillHints: const [AutofillHints.email],
                       validator: _validateEmail,
                       decoration: InputDecoration(
-                        labelText: 'Email',
-                        hintText: 'vous@exemple.com',
+                        labelText: l10n.email,
+                        hintText: l10n.emailHint,
                         prefixIcon: const Icon(
                           Icons.email_outlined,
                           color: AppColors.orangeDark,
@@ -237,7 +237,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       validator: _validatePassword,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Mot de passe',
+                        labelText: l10n.password,
                         prefixIcon: const Icon(
                           Icons.lock_outline_rounded,
                           color: AppColors.orangeDark,
@@ -251,7 +251,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             size: 20,
                           ),
                           onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
+                            () => _obscurePassword = !_obscurePassword,
                           ),
                         ),
                         filled: true,
@@ -289,8 +289,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           minimumSize: const Size(0, 36),
                         ),
-                        child: const Text(
-                          'Mot de passe oublié ?',
+                        child: Text(
+                          l10n.forgotPassword,
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -304,9 +304,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(
                       height: 56,
                       child: AppGradientButton(
-                        label: auth.isLoading
-                            ? 'Connexion...'
-                            : 'Se connecter',
+                        label: auth.isLoading ? l10n.signingIn : l10n.signIn,
                         icon: auth.isLoading
                             ? null
                             : Icons.arrow_forward_rounded,
@@ -326,10 +324,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         Padding(
-                          padding:
-                          const EdgeInsets.symmetric(horizontal: 14),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Text(
-                            'NOUVEAU ?',
+                            l10n.newHere,
                             style: TextStyle(
                               fontSize: 10.5,
                               color: Colors.grey.shade500,
@@ -369,12 +366,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        icon: const Icon(
-                          Icons.person_add_rounded,
-                          size: 20,
-                        ),
-                        label: const Text(
-                          'Créer un compte',
+                        icon: const Icon(Icons.person_add_rounded, size: 20),
+                        label: Text(
+                          l10n.createAccount,
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,

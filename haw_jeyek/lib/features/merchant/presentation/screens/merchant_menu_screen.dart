@@ -8,11 +8,13 @@ import '../providers/merchant_menu_provider.dart';
 class MerchantMenuScreen extends StatefulWidget {
   final String storeId;
   final String storeName;
+  final bool embedded;
 
   const MerchantMenuScreen({
     super.key,
     required this.storeId,
     required this.storeName,
+    this.embedded = false,
   });
 
   @override
@@ -36,10 +38,13 @@ class _MerchantMenuScreenState extends State<MerchantMenuScreen> {
       backgroundColor: AppColors.bg,
       appBar: AppBar(
         backgroundColor: AppColors.bg,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+        automaticallyImplyLeading: false,
+        leading: widget.embedded
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -77,72 +82,71 @@ class _MerchantMenuScreenState extends State<MerchantMenuScreen> {
       body: SafeArea(
         child: provider.loading && provider.items.isEmpty
             ? const Center(
-          child: CircularProgressIndicator(color: AppColors.orangeDark),
-        )
+                child: CircularProgressIndicator(color: AppColors.orangeDark),
+              )
             : provider.items.isEmpty
             ? _emptyState()
             : RefreshIndicator(
-          onRefresh: () =>
-              context.read<MerchantMenuProvider>().refresh(),
-          color: AppColors.orangeDark,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
-            children: [
-              for (final entry in provider.grouped.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    children: [
-                      Text(
-                        _prettifyCategory(entry.key),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
+                onRefresh: () => context.read<MerchantMenuProvider>().refresh(),
+                color: AppColors.orangeDark,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  children: [
+                    for (final entry in provider.grouped.entries) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
+                            Text(
+                              _prettifyCategory(entry.key),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.yellow,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${entry.value.length}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.yellow,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${entry.value.length}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.black,
+                      for (final item in entry.value)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _MenuItemCard(
+                            item: item,
+                            onEdit: () => _openFormSheet(item),
+                            onDelete: () => _confirmDelete(item),
+                            onToggle: (v) async {
+                              final ok = await context
+                                  .read<MerchantMenuProvider>()
+                                  .toggleAvailability(item.id, v);
+                              if (!ok && mounted) {
+                                _showError();
+                              }
+                            },
                           ),
                         ),
-                      ),
                     ],
-                  ),
+                  ],
                 ),
-                for (final item in entry.value)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _MenuItemCard(
-                      item: item,
-                      onEdit: () => _openFormSheet(item),
-                      onDelete: () => _confirmDelete(item),
-                      onToggle: (v) async {
-                        final ok = await context
-                            .read<MerchantMenuProvider>()
-                            .toggleAvailability(item.id, v);
-                        if (!ok && mounted) {
-                          _showError();
-                        }
-                      },
-                    ),
-                  ),
-              ],
-            ],
-          ),
-        ),
+              ),
       ),
     );
   }
@@ -158,7 +162,7 @@ class _MerchantMenuScreenState extends State<MerchantMenuScreen> {
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: AppColors.yellow.withOpacity(0.15),
+                  color: AppColors.yellow.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -240,8 +244,9 @@ class _MerchantMenuScreenState extends State<MerchantMenuScreen> {
     );
     if (ok != true || !mounted) return;
 
-    final success =
-    await context.read<MerchantMenuProvider>().deleteItem(item.id);
+    final success = await context.read<MerchantMenuProvider>().deleteItem(
+      item.id,
+    );
     if (!mounted) return;
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -290,7 +295,7 @@ class _MenuItemCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: item.isAvailable
             ? null
-            : Border.all(color: AppColors.danger.withOpacity(0.3)),
+            : Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -303,23 +308,23 @@ class _MenuItemCard extends StatelessWidget {
               height: 76,
               child: item.image.isEmpty
                   ? Container(
-                color: AppColors.surface,
-                child: const Icon(
-                  Icons.restaurant_rounded,
-                  color: AppColors.textTertiary,
-                ),
-              )
+                      color: AppColors.surface,
+                      child: const Icon(
+                        Icons.restaurant_rounded,
+                        color: AppColors.textTertiary,
+                      ),
+                    )
                   : Image.network(
-                item.image,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  color: AppColors.surface,
-                  child: const Icon(
-                    Icons.broken_image_outlined,
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-              ),
+                      item.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        color: AppColors.surface,
+                        child: const Icon(
+                          Icons.broken_image_outlined,
+                          color: AppColors.textTertiary,
+                        ),
+                      ),
+                    ),
             ),
           ),
           const SizedBox(width: 12),
@@ -343,10 +348,7 @@ class _MenuItemCard extends StatelessWidget {
                       ),
                     ),
                     if (!item.isAvailable)
-                      const AppBadge(
-                        text: 'RUPTURE',
-                        bg: AppColors.danger,
-                      ),
+                      const AppBadge(text: 'RUPTURE', bg: AppColors.danger),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -373,10 +375,7 @@ class _MenuItemCard extends StatelessWidget {
                     ),
                     const Spacer(),
                     // Actions
-                    _ActionBtn(
-                      icon: Icons.edit_rounded,
-                      onTap: onEdit,
-                    ),
+                    _ActionBtn(icon: Icons.edit_rounded, onTap: onEdit),
                     const SizedBox(width: 6),
                     _ActionBtn(
                       icon: Icons.delete_outline_rounded,
@@ -396,9 +395,9 @@ class _MenuItemCard extends StatelessWidget {
                         child: Switch(
                           value: item.isAvailable,
                           onChanged: onToggle,
-                          activeColor: AppColors.success,
+                          activeThumbColor: AppColors.success,
                           materialTapTargetSize:
-                          MaterialTapTargetSize.shrinkWrap,
+                              MaterialTapTargetSize.shrinkWrap,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -439,7 +438,7 @@ class _ActionBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: danger
-          ? AppColors.danger.withOpacity(0.1)
+          ? AppColors.danger.withValues(alpha: 0.1)
           : AppColors.surface,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
@@ -539,9 +538,7 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
 
   void _addChoice(int groupIndex) {
     setState(() {
-      _optionGroups[groupIndex].choices.add(
-        _ChoiceDraft(name: '', price: 0),
-      );
+      _optionGroups[groupIndex].choices.add(_ChoiceDraft(name: '', price: 0));
     });
   }
 
@@ -593,10 +590,8 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
         'choices': g.choices.map((c) {
           return {
             'name': c.nameCtrl.text.trim(),
-            'price': double.tryParse(
-              c.priceCtrl.text.replaceAll(',', '.'),
-            ) ??
-                0,
+            'price':
+                double.tryParse(c.priceCtrl.text.replaceAll(',', '.')) ?? 0,
           };
         }).toList(),
       };
@@ -604,24 +599,24 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
 
     final ok = widget.existing == null
         ? await provider.createItem(
-      name: _nameCtrl.text.trim(),
-      description: _descCtrl.text.trim(),
-      price: price,
-      image: _imageCtrl.text.trim(),
-      category: _categoryCtrl.text.trim(),
-      isAvailable: _isAvailable,
-      options: optionsPayload,
-    )
+            name: _nameCtrl.text.trim(),
+            description: _descCtrl.text.trim(),
+            price: price,
+            image: _imageCtrl.text.trim(),
+            category: _categoryCtrl.text.trim(),
+            isAvailable: _isAvailable,
+            options: optionsPayload,
+          )
         : await provider.updateItem(
-      id: widget.existing!.id,
-      name: _nameCtrl.text.trim(),
-      description: _descCtrl.text.trim(),
-      price: price,
-      image: _imageCtrl.text.trim(),
-      category: _categoryCtrl.text.trim(),
-      isAvailable: _isAvailable,
-      options: optionsPayload,
-    );
+            id: widget.existing!.id,
+            name: _nameCtrl.text.trim(),
+            description: _descCtrl.text.trim(),
+            price: price,
+            image: _imageCtrl.text.trim(),
+            category: _categoryCtrl.text.trim(),
+            isAvailable: _isAvailable,
+            options: optionsPayload,
+          );
 
     if (!mounted) return;
     if (ok) {
@@ -753,8 +748,9 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
                     Expanded(
                       child: TextFormField(
                         controller: _priceCtrl,
-                        keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         decoration: const InputDecoration(
                           labelText: 'Prix (DT)',
                           prefixIcon: Icon(Icons.payments_outlined),
@@ -835,7 +831,7 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
                       Switch(
                         value: _isAvailable,
                         onChanged: (v) => setState(() => _isAvailable = v),
-                        activeColor: AppColors.success,
+                        activeThumbColor: AppColors.success,
                       ),
                     ],
                   ),
@@ -849,7 +845,7 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.yellow.withOpacity(0.2),
+                        color: AppColors.yellow.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(
@@ -981,10 +977,10 @@ class _ChoiceDraft {
   final TextEditingController priceCtrl;
 
   _ChoiceDraft({required String name, required double price})
-      : nameCtrl = TextEditingController(text: name),
-        priceCtrl = TextEditingController(
-          text: price > 0 ? price.toStringAsFixed(2) : '',
-        );
+    : nameCtrl = TextEditingController(text: name),
+      priceCtrl = TextEditingController(
+        text: price > 0 ? price.toStringAsFixed(2) : '',
+      );
 }
 
 // ============ OPTION GROUP EDITOR ============
@@ -1022,10 +1018,7 @@ class _OptionGroupEditor extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: AppColors.black,
                   borderRadius: BorderRadius.circular(6),
@@ -1101,10 +1094,7 @@ class _OptionGroupEditor extends StatelessWidget {
             children: [
               const Text(
                 'Choix',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
               ),
               const Spacer(),
               TextButton.icon(
@@ -1112,10 +1102,7 @@ class _OptionGroupEditor extends StatelessWidget {
                 icon: const Icon(Icons.add_rounded, size: 16),
                 label: const Text(
                   'Choix',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
                 ),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.orangeDark,
@@ -1194,7 +1181,7 @@ class _OptionGroupEditor extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: value ? AppColors.yellow.withOpacity(0.15) : Colors.white,
+        color: value ? AppColors.yellow.withValues(alpha: 0.15) : Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(
           color: value ? AppColors.yellow : Colors.grey.shade200,
@@ -1218,7 +1205,7 @@ class _OptionGroupEditor extends StatelessWidget {
             child: Switch(
               value: value,
               onChanged: onChanged,
-              activeColor: AppColors.orangeDark,
+              activeThumbColor: AppColors.orangeDark,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
           ),

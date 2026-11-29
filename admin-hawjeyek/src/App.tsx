@@ -8,6 +8,8 @@ import CategoriesPage from './pages/CategoriesPage';
 import CategoryDetailPage from './pages/CategoryDetailPage';
 import OrdersPage from './pages/OrdersPage';
 import PromotionsPage from './pages/PromotionsPage';
+import FinancesPage from './pages/FinancesPage';
+import PromoCodesPage from './pages/PromoCodesPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuth = useAuthStore((s) => s.isAuthenticated);
@@ -31,7 +33,9 @@ export default function App() {
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/categories/:type" element={<CategoryDetailPage />} />
           <Route path="/promotions" element={<PromotionsPage />} />
+          <Route path="/promo-codes" element={<PromoCodesPage />} />
           <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/finances" element={<FinancesPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

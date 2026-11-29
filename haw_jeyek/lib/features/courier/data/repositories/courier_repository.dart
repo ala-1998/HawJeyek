@@ -41,7 +41,7 @@ class CourierRepository {
     await _api.dio.post(
       '/orders/$orderId/accept',
       data: {
-        if (etaMinutes != null) 'etaMinutes': etaMinutes,
+        'etaMinutes': ?etaMinutes,
       },
     );
   }

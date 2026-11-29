@@ -9,6 +9,7 @@ import {
 import type { Store, User } from '../api/types';
 import { Trash2, Plus, X } from 'lucide-react';
 import ImageUpload from '../components/ImageUpload';
+import { getErrorMessage } from '../api/errorMessage';
 
 const STORE_TYPES = [
   { value: 'bakery', label: 'Boulangerie', emoji: '🥖' },
@@ -23,31 +24,37 @@ export default function StoresPage() {
   const [merchants, setMerchants] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
-
-  async function load() {
-    setLoading(true);
-    try {
-      const [data, merchantsData] = await Promise.all([
-        fetchStores(),
-        fetchUsers({ role: 'merchant' }),
-      ]);
-      setStores(data);
-      setMerchants(merchantsData);
-    } catch (err) {
-      console.error('Load error:', err);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    load();
-  }, []);
+    let active = true;
+    Promise.all([fetchStores(), fetchUsers({ role: 'merchant' })])
+      .then(([data, merchantsData]) => {
+        if (!active) return;
+        setStores(data);
+        setMerchants(merchantsData);
+      })
+      .catch((err: unknown) => {
+        if (active) console.error('Load error:', err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  function refresh() {
+    setLoading(true);
+    setRefreshKey((key) => key + 1);
+  }
 
   async function handleDelete(id: string, name: string) {
     if (!confirm(`Supprimer "${name}" ?`)) return;
     await deleteStore(id);
-    load();
+    refresh();
   }
 
   const depots = stores.filter((s) => s.type !== 'restaurant');
@@ -196,7 +203,7 @@ export default function StoresPage() {
           onClose={() => setShowCreate(false)}
           onSuccess={() => {
             setShowCreate(false);
-            load();
+            refresh();
           }}
         />
       )}
@@ -248,13 +255,10 @@ function CreateStoreModal({
     setSaving(true);
     setError('');
     try {
-      const payload = isRestaurant
-        ? form
-        : { ...form, ownerId: '' };
-      await createStore(payload as any);
+      await createStore({ ...form, ownerId: isRestaurant ? form.ownerId : '' });
       onSuccess();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Erreur');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Erreur'));
     } finally {
       setSaving(false);
     }

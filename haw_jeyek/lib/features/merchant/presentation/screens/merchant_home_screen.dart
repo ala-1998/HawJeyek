@@ -42,12 +42,12 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
   Widget build(BuildContext context) {
     final provider = context.watch<MerchantProvider>();
 
-    final needsConfirmation =
-    provider.orders.where((o) => o.needsPrepConfirmation).toList();
+    final needsConfirmation = provider.orders
+        .where((o) => o.needsPrepConfirmation)
+        .toList();
     final preparing = provider.orders.where((o) => o.isAccepted).toList();
     final inProgress = provider.orders
-        .where((o) =>
-    o.isArrived || o.isPickedUp || o.isDriverAccepted)
+        .where((o) => o.isArrived || o.isPickedUp || o.isDriverAccepted)
         .where((o) => !o.needsPrepConfirmation)
         .toList();
 
@@ -74,8 +74,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
                   ? provider.stores.first.name
                   : 'Mon commerce',
               notificationCount: needsConfirmation.length,
-              onProfile: () =>
-                  Navigator.of(context).pushNamed('/profile'),
+              onProfile: () => Navigator.of(context).pushNamed('/profile'),
               onRefresh: () => context.read<MerchantProvider>().refresh(),
             ),
 
@@ -90,17 +89,15 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
                   final ok = await context
                       .read<MerchantProvider>()
                       .toggleStoreOpen(value);
-                  if (!ok && mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          provider.error ??
-                              'Impossible de changer l\'état.',
-                        ),
-                        backgroundColor: AppColors.danger,
+                  if (!context.mounted || ok) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        provider.error ?? 'Impossible de changer l\'état.',
                       ),
-                    );
-                  }
+                      backgroundColor: AppColors.danger,
+                    ),
+                  );
                 },
               ),
             ),
@@ -132,7 +129,10 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
                   fontSize: 12.5,
                 ),
                 tabs: [
-                  Tab(height: 42, text: 'À confirmer (${needsConfirmation.length})'),
+                  Tab(
+                    height: 42,
+                    text: 'À confirmer (${needsConfirmation.length})',
+                  ),
                   Tab(height: 42, text: 'Prépa (${preparing.length})'),
                   Tab(height: 42, text: 'En cours (${inProgress.length})'),
                 ],
@@ -147,33 +147,32 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
                 color: AppColors.orangeDark,
                 child: provider.loading && provider.orders.isEmpty
                     ? const Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.orangeDark,
-                  ),
-                )
+                        child: CircularProgressIndicator(
+                          color: AppColors.orangeDark,
+                        ),
+                      )
                     : TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _OrdersList(
-                      orders: needsConfirmation,
-                      emptyIcon: Icons.inbox_rounded,
-                      emptyLabel:
-                      'Aucune commande à confirmer.\nElles apparaîtront dès qu\'un livreur sera assigné.',
-                      onMerchantAccept: (id) =>
-                          _openPrepTimeSheet(id),
-                    ),
-                    _OrdersList(
-                      orders: preparing,
-                      emptyIcon: Icons.restaurant_rounded,
-                      emptyLabel: 'Aucune commande en préparation',
-                    ),
-                    _OrdersList(
-                      orders: inProgress,
-                      emptyIcon: Icons.delivery_dining_rounded,
-                      emptyLabel: 'Aucune livraison en cours',
-                    ),
-                  ],
-                ),
+                        controller: _tabController,
+                        children: [
+                          _OrdersList(
+                            orders: needsConfirmation,
+                            emptyIcon: Icons.inbox_rounded,
+                            emptyLabel:
+                                'Aucune commande à confirmer.\nElles apparaîtront dès qu\'un livreur sera assigné.',
+                            onMerchantAccept: (id) => _openPrepTimeSheet(id),
+                          ),
+                          _OrdersList(
+                            orders: preparing,
+                            emptyIcon: Icons.restaurant_rounded,
+                            emptyLabel: 'Aucune commande en préparation',
+                          ),
+                          _OrdersList(
+                            orders: inProgress,
+                            emptyIcon: Icons.delivery_dining_rounded,
+                            emptyLabel: 'Aucune livraison en cours',
+                          ),
+                        ],
+                      ),
               ),
             ),
           ],
@@ -194,7 +193,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: AppColors.yellow.withOpacity(0.2),
+                color: AppColors.yellow.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(
@@ -233,9 +232,10 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
     );
     if (minutes == null || !mounted) return;
 
-    final ok = await context
-        .read<MerchantProvider>()
-        .merchantAcceptOrder(orderId, minutes);
+    final ok = await context.read<MerchantProvider>().merchantAcceptOrder(
+      orderId,
+      minutes,
+    );
 
     if (!mounted) return;
 
@@ -306,9 +306,7 @@ class _Header extends StatelessWidget {
           ),
           IconButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const MerchantStatsScreen(),
-              ),
+              MaterialPageRoute(builder: (_) => const MerchantStatsScreen()),
             ),
             icon: const Icon(Icons.bar_chart_rounded),
             style: IconButton.styleFrom(
@@ -417,7 +415,7 @@ class _OpenToggleCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-          color: color.withOpacity(isOpen ? 0.4 : 0.2),
+          color: color.withValues(alpha: isOpen ? 0.4 : 0.2),
           width: isOpen ? 1.5 : 1,
         ),
       ),
@@ -426,7 +424,7 @@ class _OpenToggleCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
@@ -474,7 +472,7 @@ class _OpenToggleCard extends StatelessWidget {
             Switch(
               value: isOpen,
               onChanged: storeCount == 0 ? null : onChanged,
-              activeColor: AppColors.success,
+              activeThumbColor: AppColors.success,
             ),
         ],
       ),
@@ -510,14 +508,10 @@ class _OrdersList extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: AppColors.yellow.withOpacity(0.15),
+                    color: AppColors.yellow.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    emptyIcon,
-                    size: 48,
-                    color: AppColors.orangeDark,
-                  ),
+                  child: Icon(emptyIcon, size: 48, color: AppColors.orangeDark),
                 ),
                 const SizedBox(height: 16),
                 Padding(
@@ -542,7 +536,7 @@ class _OrdersList extends StatelessWidget {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       itemCount: orders.length,
       itemBuilder: (_, i) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -563,10 +557,7 @@ class _MerchantOrderCard extends StatefulWidget {
   final MerchantOrderSummary order;
   final Future<void> Function()? onMerchantAccept;
 
-  const _MerchantOrderCard({
-    required this.order,
-    this.onMerchantAccept,
-  });
+  const _MerchantOrderCard({required this.order, this.onMerchantAccept});
 
   @override
   State<_MerchantOrderCard> createState() => _MerchantOrderCardState();
@@ -602,7 +593,10 @@ class _MerchantOrderCardState extends State<_MerchantOrderCard> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: isNew
-            ? Border.all(color: AppColors.warning.withOpacity(0.5), width: 1.5)
+            ? Border.all(
+                color: AppColors.warning.withValues(alpha: 0.5),
+                width: 1.5,
+              )
             : null,
       ),
       child: Column(
@@ -783,7 +777,7 @@ class _MerchantOrderCardState extends State<_MerchantOrderCard> {
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.yellow.withOpacity(0.15),
+                  color: AppColors.yellow.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Row(
@@ -847,9 +841,7 @@ class _MerchantOrderCardState extends State<_MerchantOrderCard> {
                 label: 'Accepter & Lancer la préparation',
                 icon: Icons.play_arrow_rounded,
                 height: 50,
-                onPressed: _busy
-                    ? null
-                    : () => _run(widget.onMerchantAccept),
+                onPressed: _busy ? null : () => _run(widget.onMerchantAccept),
               ),
             ),
           ] else
@@ -909,7 +901,7 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -918,10 +910,7 @@ class _StatusBadge extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
           Text(
@@ -1037,9 +1026,7 @@ class _PrepTimeSheetState extends State<_PrepTimeSheet> {
                       color: selected ? AppColors.black : AppColors.surface,
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(
-                        color: selected
-                            ? AppColors.black
-                            : Colors.transparent,
+                        color: selected ? AppColors.black : Colors.transparent,
                         width: 1.5,
                       ),
                     ),

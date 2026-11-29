@@ -10,6 +10,7 @@ import {
 } from '../api/categories.api';
 import { Plus, Trash2, ArrowLeft, X } from 'lucide-react';
 import ImageUpload from '../components/ImageUpload';
+import { getErrorMessage } from '../api/errorMessage';
 
 export default function CategoryDetailPage() {
   const { type } = useParams<{ type: string }>();
@@ -36,8 +37,25 @@ export default function CategoryDetailPage() {
   }
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    if (!type) return;
+
+    Promise.all([fetchCategories(), fetchCategoryItems(type)])
+      .then(([cats, itemsData]) => {
+        if (!active) return;
+        setCategory(cats.find((c) => c.type === type) ?? null);
+        setItems(itemsData);
+      })
+      .catch((error: unknown) => {
+        if (active) console.error(error);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [type]);
 
   async function handleDelete(id: string, name: string) {
@@ -204,8 +222,8 @@ function CreateItemModal({
         image: form.image,
       });
       onSuccess();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Erreur');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Erreur'));
     } finally {
       setSaving(false);
     }

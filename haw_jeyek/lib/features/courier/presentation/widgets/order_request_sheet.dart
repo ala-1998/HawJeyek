@@ -430,7 +430,7 @@ class _OrderRequestSheetState extends State<OrderRequestSheet> {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.12),
+            color: color.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(icon, color: color, size: 18),
@@ -474,7 +474,7 @@ class _OrderRequestSheetState extends State<OrderRequestSheet> {
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
         color: highlight
-            ? AppColors.yellow.withOpacity(0.18)
+            ? AppColors.yellow.withValues(alpha: 0.18)
             : AppColors.bg,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: highlight

@@ -73,7 +73,7 @@ class _PostDeliveryReviewScreenState extends State<PostDeliveryReviewScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(
         title: const Text('Vos avis'),
         backgroundColor: Colors.transparent,
@@ -202,7 +202,7 @@ class _ReviewCard extends StatelessWidget {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: (reviewed ? Colors.green : theme.colorScheme.primary)
-                      .withOpacity(0.1),
+                      .withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(

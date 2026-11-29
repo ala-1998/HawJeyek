@@ -10,22 +10,34 @@ class SocketService {
 
   io.Socket? _socket;
   bool _connected = false;
-  String? _currentToken;   // ✅ Track le token utilisé
+  String? _currentToken; // ✅ Track le token utilisé
 
   final StreamController<bool> _connectionController =
-  StreamController<bool>.broadcast();
+      StreamController<bool>.broadcast();
   final StreamController<Map<String, dynamic>> _orderStatusCtrl =
-  StreamController<Map<String, dynamic>>.broadcast();
+      StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _courierPositionCtrl =
-  StreamController<Map<String, dynamic>>.broadcast();
+      StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _newOrderCtrl =
-  StreamController<Map<String, dynamic>>.broadcast();
+      StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _newOrderAvailableCtrl =
-  StreamController<Map<String, dynamic>>.broadcast();
+      StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _orderTakenCtrl =
-  StreamController<Map<String, dynamic>>.broadcast();
+      StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _orderAssignedToDriverCtrl =
-  StreamController<Map<String, dynamic>>.broadcast();
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _onDemandNewCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _onDemandOfferReceivedCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _onDemandOfferAcceptedCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _onDemandOfferRejectedCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _onDemandStatusChangedCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _onDemandCancelledCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get connectionStream => _connectionController.stream;
   Stream<Map<String, dynamic>> get orderStatusStream => _orderStatusCtrl.stream;
@@ -37,6 +49,17 @@ class SocketService {
   Stream<Map<String, dynamic>> get orderTakenStream => _orderTakenCtrl.stream;
   Stream<Map<String, dynamic>> get orderAssignedToDriverStream =>
       _orderAssignedToDriverCtrl.stream;
+  Stream<Map<String, dynamic>> get onDemandNewStream => _onDemandNewCtrl.stream;
+  Stream<Map<String, dynamic>> get onDemandOfferReceivedStream =>
+      _onDemandOfferReceivedCtrl.stream;
+  Stream<Map<String, dynamic>> get onDemandOfferAcceptedStream =>
+      _onDemandOfferAcceptedCtrl.stream;
+  Stream<Map<String, dynamic>> get onDemandOfferRejectedStream =>
+      _onDemandOfferRejectedCtrl.stream;
+  Stream<Map<String, dynamic>> get onDemandStatusChangedStream =>
+      _onDemandStatusChangedCtrl.stream;
+  Stream<Map<String, dynamic>> get onDemandCancelledStream =>
+      _onDemandCancelledCtrl.stream;
 
   bool get isConnected => _connected;
   io.Socket? get socket => _socket;
@@ -48,8 +71,12 @@ class SocketService {
   }
 
   Future<void> connect({required String token}) async {
-    debugPrint('🔵 [Socket.connect] token reçu (20 premiers): ${token.substring(0, 20)}...');
-    debugPrint('🔵 [Socket.connect] _currentToken actuel: ${_currentToken?.substring(0, 20) ?? "null"}...');
+    debugPrint(
+      '🔵 [Socket.connect] token reçu (20 premiers): ${token.substring(0, 20)}...',
+    );
+    debugPrint(
+      '🔵 [Socket.connect] _currentToken actuel: ${_currentToken?.substring(0, 20) ?? "null"}...',
+    );
     debugPrint('🔵 [Socket.connect] _connected: $_connected');
     debugPrint('🔵 [Socket.connect] _socket != null: ${_socket != null}');
 
@@ -66,7 +93,9 @@ class SocketService {
     }
 
     _currentToken = token;
-    debugPrint('🟡 [Socket.connect] Nouveau socket avec token courier/client...');
+    debugPrint(
+      '🟡 [Socket.connect] Nouveau socket avec token courier/client...',
+    );
 
     // ✅ CONSTRUIRE les options comme Map pour ajouter forceNew
     final opts = io.OptionBuilder()
@@ -143,14 +172,50 @@ class SocketService {
 
     _socket!.on('order_assigned_to_driver', (data) {
       try {
-        _orderAssignedToDriverCtrl
-            .add(Map<String, dynamic>.from(data as Map));
+        _orderAssignedToDriverCtrl.add(Map<String, dynamic>.from(data as Map));
       } catch (e) {
         debugPrint('[Socket] order_assigned_to_driver parse: $e');
       }
     });
 
+    _listenMapEvent(_socket!, 'onDemand:new', _onDemandNewCtrl);
+    _listenMapEvent(
+      _socket!,
+      'onDemand:offerReceived',
+      _onDemandOfferReceivedCtrl,
+    );
+    _listenMapEvent(
+      _socket!,
+      'onDemand:offerAccepted',
+      _onDemandOfferAcceptedCtrl,
+    );
+    _listenMapEvent(
+      _socket!,
+      'onDemand:offerRejected',
+      _onDemandOfferRejectedCtrl,
+    );
+    _listenMapEvent(
+      _socket!,
+      'onDemand:statusChanged',
+      _onDemandStatusChangedCtrl,
+    );
+    _listenMapEvent(_socket!, 'onDemand:cancelled', _onDemandCancelledCtrl);
+
     _socket!.connect();
+  }
+
+  void _listenMapEvent(
+    io.Socket socket,
+    String event,
+    StreamController<Map<String, dynamic>> controller,
+  ) {
+    socket.on(event, (data) {
+      try {
+        controller.add(Map<String, dynamic>.from(data as Map));
+      } catch (error) {
+        debugPrint('[Socket] $event parse: $error');
+      }
+    });
   }
 
   Future<void> disconnect() async {
@@ -208,8 +273,8 @@ class SocketService {
   // ---------- Compat API ----------
 
   void onCourierPosition(
-      void Function(double lat, double lng, double heading) handler,
-      ) {
+    void Function(double lat, double lng, double heading) handler,
+  ) {
     courierPositionStream.listen((map) {
       try {
         handler(
@@ -252,8 +317,8 @@ class SocketService {
   }
 
   void onOrderAssignedToDriver(
-      void Function(Map<String, dynamic> data) handler,
-      ) {
+    void Function(Map<String, dynamic> data) handler,
+  ) {
     orderAssignedToDriverStream.listen(handler);
   }
 
@@ -265,6 +330,12 @@ class SocketService {
     _newOrderAvailableCtrl.close();
     _orderTakenCtrl.close();
     _orderAssignedToDriverCtrl.close();
+    _onDemandNewCtrl.close();
+    _onDemandOfferReceivedCtrl.close();
+    _onDemandOfferAcceptedCtrl.close();
+    _onDemandOfferRejectedCtrl.close();
+    _onDemandStatusChangedCtrl.close();
+    _onDemandCancelledCtrl.close();
     disconnect();
   }
 }

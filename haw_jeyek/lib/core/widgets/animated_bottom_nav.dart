@@ -2,17 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
+const double animatedBottomNavContentHeight = 78;
+
 class NavItem {
   final IconData icon;
   final IconData activeIcon;
   final String label;
-  final int badgeCount;   // ✅ AJOUTÉ
+  final int badgeCount; // ✅ AJOUTÉ
 
   const NavItem({
     required this.icon,
     required this.activeIcon,
     required this.label,
-    this.badgeCount = 0,   // ✅ AJOUTÉ
+    this.badgeCount = 0, // ✅ AJOUTÉ
   });
 }
 
@@ -83,12 +85,12 @@ class _AnimatedBottomNavState extends State<AnimatedBottomNav>
         borderRadius: BorderRadius.circular(AppRadius.pill),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.12),
+            color: Colors.black.withValues(alpha: 0.12),
             blurRadius: 30,
             offset: const Offset(0, 12),
           ),
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),
@@ -114,7 +116,7 @@ class _AnimatedBottomNavState extends State<AnimatedBottomNav>
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: accent.withOpacity(0.12),
+                      color: accent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                     ),
                   ),
@@ -125,11 +127,12 @@ class _AnimatedBottomNavState extends State<AnimatedBottomNav>
               Row(
                 children: List.generate(
                   totalItems,
-                      (i) => _NavItemWidget(
+                  (i) => _NavItemWidget(
                     icon: widget.items[i].icon,
                     activeIcon: widget.items[i].activeIcon,
                     label: widget.items[i].label,
-                    badgeCount: widget.items[i].badgeCount,   // ✅ AJOUTÉ
+                    badgeCount: widget.items[i].badgeCount, // ✅ AJOUTÉ
+                    labelFontSize: totalItems >= 5 ? 10 : 11,
                     selected: widget.currentIndex == i,
                     accent: accent,
                     onTap: () => widget.onTap(i),
@@ -148,7 +151,8 @@ class _NavItemWidget extends StatefulWidget {
   final IconData icon;
   final IconData activeIcon;
   final String label;
-  final int badgeCount;   // ✅ AJOUTÉ
+  final int badgeCount; // ✅ AJOUTÉ
+  final double labelFontSize;
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
@@ -157,7 +161,8 @@ class _NavItemWidget extends StatefulWidget {
     required this.icon,
     required this.activeIcon,
     required this.label,
-    required this.badgeCount,   // ✅ AJOUTÉ
+    required this.badgeCount, // ✅ AJOUTÉ
+    required this.labelFontSize,
     required this.selected,
     required this.accent,
     required this.onTap,
@@ -214,10 +219,7 @@ class _NavItemWidgetState extends State<_NavItemWidget>
                   final scale = widget.selected
                       ? 1.0 + (t < 0.5 ? t * 0.3 : (1 - t) * 0.3)
                       : 1.0;
-                  return Transform.scale(
-                    scale: scale,
-                    child: child,
-                  );
+                  return Transform.scale(scale: scale, child: child);
                 },
                 child: Stack(
                   clipBehavior: Clip.none,
@@ -283,9 +285,10 @@ class _NavItemWidgetState extends State<_NavItemWidget>
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 220),
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight:
-                  widget.selected ? FontWeight.w800 : FontWeight.w600,
+                  fontSize: widget.labelFontSize,
+                  fontWeight: widget.selected
+                      ? FontWeight.w800
+                      : FontWeight.w600,
                   color: widget.selected
                       ? widget.accent
                       : AppColors.textTertiary,

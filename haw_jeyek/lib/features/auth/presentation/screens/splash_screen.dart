@@ -149,13 +149,13 @@ class _SplashScreenState extends State<SplashScreen>
                     Positioned(
                       top: -120 + (t * 30),
                       right: -100 + (t * 20),
-                      child: _blob(280, AppColors.yellow.withOpacity(0.15)),
+                      child: _blob(280, AppColors.yellow.withValues(alpha: 0.15)),
                     ),
                     Positioned(
                       bottom: -150 + (t * 40),
                       left: -80 + (t * 25),
                       child:
-                      _blob(320, AppColors.orange.withOpacity(0.12)),
+                      _blob(320, AppColors.orange.withValues(alpha: 0.12)),
                     ),
                   ],
                 );

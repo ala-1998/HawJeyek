@@ -238,7 +238,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     gradient: LinearGradient(
                       colors: [
                         status.color,
-                        status.color.withOpacity(0.7),
+                        status.color.withValues(alpha: 0.7),
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -246,7 +246,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     borderRadius: BorderRadius.circular(AppRadius.xl),
                     boxShadow: [
                       BoxShadow(
-                        color: status.color.withOpacity(0.35),
+                        color: status.color.withValues(alpha: 0.35),
                         blurRadius: 24,
                         offset: const Offset(0, 10),
                       ),
@@ -260,7 +260,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.25),
+                              color: Colors.white.withValues(alpha: 0.25),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Icon(
@@ -286,7 +286,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                                 Text(
                                   status.subtitle,
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(0.9),
+                                    color: Colors.white.withValues(alpha: 0.9),
                                     fontSize: 13,
                                     height: 1.3,
                                   ),
@@ -304,7 +304,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
+                            color: Colors.white.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
@@ -516,7 +516,7 @@ class _TimelineCard extends StatelessWidget {
                               ? [
                             BoxShadow(
                               color: AppColors.yellow
-                                  .withOpacity(0.5),
+                                  .withValues(alpha: 0.5),
                               blurRadius: 12,
                               offset: const Offset(0, 4),
                             ),
@@ -745,7 +745,7 @@ class _SummaryCard extends StatelessWidget {
               vertical: 3,
             ),
             decoration: BoxDecoration(
-              color: AppColors.yellow.withOpacity(0.2),
+              color: AppColors.yellow.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -770,7 +770,7 @@ class _SummaryCard extends StatelessWidget {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.yellow.withOpacity(0.3),
+                      color: AppColors.yellow.withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -879,7 +879,7 @@ class _AddressCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.danger.withOpacity(0.1),
+              color: AppColors.danger.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
@@ -928,7 +928,7 @@ class _LiveIndicator extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.info.withOpacity(0.08),
+        color: AppColors.info.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(

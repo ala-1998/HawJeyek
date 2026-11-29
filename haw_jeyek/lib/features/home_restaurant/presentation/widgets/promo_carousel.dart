@@ -86,7 +86,7 @@ class _PromoCarouselState extends State<PromoCarousel> {
                       Container(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [Colors.transparent, Colors.black.withOpacity(0.8)],
+                            colors: [Colors.transparent, Colors.black.withValues(alpha: 0.8)],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             stops: const [0.4, 1],

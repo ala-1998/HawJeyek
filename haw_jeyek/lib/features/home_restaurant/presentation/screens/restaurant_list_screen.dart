@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 import '../../data/models/promotion_model.dart';
 import '../../data/models/store_model.dart';
 import '../../data/repositories/promotion_repository.dart';
 import '../../data/repositories/store_repository.dart';
 import '../widgets/promo_carousel.dart';
+import '../../../on_demand_delivery/presentation/screens/create_on_demand_delivery_screen.dart';
 import 'restaurant_detail_screen.dart';
 
 class RestaurantListScreen extends StatefulWidget {
@@ -21,15 +23,6 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
   final StoreRepository _repository = StoreRepository();
   final PromotionRepository _promotionRepository = PromotionRepository();
   final TextEditingController _searchController = TextEditingController();
-
-  final List<({String key, String label, IconData icon})> _categories = const [
-    (key: 'all', label: 'Tout', icon: Icons.apps_rounded),
-    (key: 'pizza', label: 'Pizza', icon: Icons.local_pizza_rounded),
-    (key: 'sushi', label: 'Sushi', icon: Icons.rice_bowl_rounded),
-    (key: 'fastfood', label: 'Fast-food', icon: Icons.lunch_dining_rounded),
-    (key: 'dessert', label: 'Dessert', icon: Icons.icecream_rounded),
-    (key: 'drink', label: 'Boissons', icon: Icons.local_drink_rounded),
-  ];
 
   String _selectedCategory = 'all';
   List<StoreModel> _stores = const [];
@@ -98,8 +91,25 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
     } catch (_) {}
   }
 
+  List<({String key, String label, IconData icon})> _categories(
+    AppLocalizations l10n,
+  ) => [
+    (key: 'all', label: l10n.categoryAll, icon: Icons.apps_rounded),
+    (key: 'pizza', label: l10n.categoryPizza, icon: Icons.local_pizza_rounded),
+    (key: 'sushi', label: l10n.categorySushi, icon: Icons.rice_bowl_rounded),
+    (
+      key: 'fastfood',
+      label: l10n.categoryFastFood,
+      icon: Icons.lunch_dining_rounded,
+    ),
+    (key: 'dessert', label: l10n.categoryDessert, icon: Icons.icecream_rounded),
+    (key: 'drink', label: l10n.categoryDrinks, icon: Icons.local_drink_rounded),
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final categories = _categories(l10n);
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -132,8 +142,8 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Livrer à',
+                                  Text(
+                                    l10n.deliveryTo,
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: AppColors.textTertiary,
@@ -142,9 +152,9 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   Row(
-                                    children: const [
+                                    children: [
                                       Text(
-                                        'Ma position',
+                                        l10n.myLocation,
                                         style: TextStyle(
                                           fontWeight: FontWeight.w900,
                                           fontSize: 18,
@@ -190,7 +200,7 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
                             textInputAction: TextInputAction.search,
                             onSubmitted: (_) => _loadStores(),
                             decoration: InputDecoration(
-                              hintText: 'Rechercher un plat, un resto...',
+                              hintText: l10n.searchPlaceholder,
                               hintStyle: const TextStyle(
                                 color: AppColors.textTertiary,
                                 fontSize: 14,
@@ -214,15 +224,63 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
 
                       // ---------- Catégories (Style Ronds) ----------
                       SizedBox(
-                        height: 90,
+                        height: 104,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 24),
-                          itemCount: _categories.length,
-                          separatorBuilder: (_, __) =>
-                          const SizedBox(width: 16),
+                          itemCount: categories.length + 1,
+                          separatorBuilder: (_, _) => const SizedBox(width: 16),
                           itemBuilder: (_, i) {
-                            final cat = _categories[i];
+                            if (i == categories.length) {
+                              return SizedBox(
+                                width: 150,
+                                child: Material(
+                                  color: AppColors.black,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.lg,
+                                  ),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.lg,
+                                    ),
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const CreateOnDemandDeliveryScreen(),
+                                      ),
+                                    ),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.md,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.local_shipping_rounded,
+                                            color: AppColors.yellow,
+                                            size: 26,
+                                          ),
+                                          SizedBox(width: AppSpacing.sm),
+                                          Expanded(
+                                            child: Text(
+                                              'Demander une livraison',
+                                              maxLines: 2,
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11,
+                                                height: 1.2,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                            final cat = categories[i];
                             final isSelected = cat.key == _selectedCategory;
                             return GestureDetector(
                               onTap: () {
@@ -307,7 +365,9 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
                 const SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(
-                    child: CircularProgressIndicator(color: AppColors.orangeDark),
+                    child: CircularProgressIndicator(
+                      color: AppColors.orangeDark,
+                    ),
                   ),
                 )
               else if (_error != null)
@@ -316,66 +376,66 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
                   child: _ErrorView(message: _error!, onRetry: _loadAll),
                 )
               else if (_stores.isEmpty)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: Text('Aucun restaurant trouvé.')),
-                  )
-                else ...[
-                    // Titre
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                        child: Row(
-                          children: [
-                            const Text(
-                              'Restaurants populaires',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              '${_stores.length} résultats',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textTertiary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: Text(l10n.noRestaurantsFound)),
+                )
+              else ...[
+                // Titre
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                    child: Row(
+                      children: [
+                        Text(
+                          l10n.popularRestaurants,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5,
+                          ),
                         ),
-                      ),
+                        const Spacer(),
+                        Text(
+                          l10n.restaurantResultCount(_stores.length),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textTertiary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
-                    // Liste Verticale (Grandes Cartes)
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
-                      sliver: SliverList.builder(
-                        itemCount: _stores.length,
-                        itemBuilder: (_, i) {
-                          final store = _stores[i];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 20),
-                            child: _ModernStoreCard(
-                              store: store,
-                              hasPromo: _storeIdsWithPromo.contains(store.id),
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => RestaurantDetailScreen(
-                                      storeId: store.id,
-                                      storeName: store.name,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                  ),
+                ),
+                // Liste Verticale (Grandes Cartes)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
+                  sliver: SliverList.builder(
+                    itemCount: _stores.length,
+                    itemBuilder: (_, i) {
+                      final store = _stores[i];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: _ModernStoreCard(
+                          store: store,
+                          hasPromo: _storeIdsWithPromo.contains(store.id),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => RestaurantDetailScreen(
+                                  storeId: store.id,
+                                  storeName: store.name,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -400,6 +460,7 @@ class _ModernStoreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -420,14 +481,19 @@ class _ModernStoreCard extends StatelessWidget {
                   height: 160,
                   child: store.image.isEmpty
                       ? Container(
-                    color: AppColors.surface,
-                    child: const Icon(Icons.restaurant_rounded, size: 50, color: AppColors.textTertiary),
-                  )
+                          color: AppColors.surface,
+                          child: const Icon(
+                            Icons.restaurant_rounded,
+                            size: 50,
+                            color: AppColors.textTertiary,
+                          ),
+                        )
                       : Image.network(
-                    store.image,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(color: AppColors.surface),
-                  ),
+                          store.image,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              Container(color: AppColors.surface),
+                        ),
                 ),
 
                 // Badge PROMO
@@ -436,14 +502,17 @@ class _ModernStoreCard extends StatelessWidget {
                     top: 12,
                     left: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         gradient: AppColors.brandGradient,
                         borderRadius: BorderRadius.circular(8),
                         boxShadow: AppShadow.soft,
                       ),
-                      child: const Text(
-                        'PROMO',
+                      child: Text(
+                        l10n.promo,
                         style: TextStyle(
                           color: Colors.black,
                           fontSize: 11,
@@ -458,13 +527,18 @@ class _ModernStoreCard extends StatelessWidget {
                   top: 12,
                   right: 12,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
-                      color: store.isOpen == false ? AppColors.danger : AppColors.success,
+                      color: store.isOpen == false
+                          ? AppColors.danger
+                          : AppColors.success,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      store.isOpen == false ? 'FERMÉ' : 'OUVERT',
+                      store.isOpen == false ? l10n.closed : l10n.open,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10,
@@ -483,7 +557,10 @@ class _ModernStoreCard extends StatelessWidget {
                     height: 40,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [Colors.transparent, Colors.black.withOpacity(0.4)],
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.4),
+                        ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                       ),
@@ -516,14 +593,21 @@ class _ModernStoreCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                          color: AppColors.yellow.withOpacity(0.15),
+                          color: AppColors.yellow.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.star_rounded, size: 16, color: AppColors.orangeDark),
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: AppColors.orangeDark,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               store.rating.toStringAsFixed(1),
@@ -556,9 +640,15 @@ class _ModernStoreCard extends StatelessWidget {
                   // Temps + Frais
                   Row(
                     children: [
-                      _infoChip(Icons.access_time_rounded, '${store.deliveryTimeMin} min'),
+                      _infoChip(
+                        Icons.access_time_rounded,
+                        '${store.deliveryTimeMin} min',
+                      ),
                       const SizedBox(width: 8),
-                      _infoChip(Icons.delivery_dining_rounded, '${store.deliveryFee.toStringAsFixed(1)} DT'),
+                      _infoChip(
+                        Icons.delivery_dining_rounded,
+                        '${store.deliveryFee.toStringAsFixed(1)} DT',
+                      ),
                     ],
                   ),
                 ],
@@ -603,13 +693,18 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded, size: 52, color: AppColors.danger),
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 52,
+              color: AppColors.danger,
+            ),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 16),
@@ -619,7 +714,7 @@ class _ErrorView extends StatelessWidget {
                 minimumSize: const Size(160, 48),
                 backgroundColor: AppColors.black,
               ),
-              child: const Text('Réessayer'),
+              child: Text(l10n.retry),
             ),
           ],
         ),

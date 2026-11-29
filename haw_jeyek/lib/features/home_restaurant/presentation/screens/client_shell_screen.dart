@@ -3,11 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/animated_bottom_nav.dart';
+import '../../../../core/widgets/bottom_nav_padding.dart';
 import '../../../order_cart/presentation/providers/cart_provider.dart';
 import '../../../order_cart/presentation/providers/client_orders_provider.dart';
 import '../../../order_cart/presentation/screens/client_orders_screen.dart';
+import '../../../on_demand_delivery/presentation/screens/my_on_demand_deliveries_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
 import '../../../shops/presentation/screens/shop_list_screen.dart';
+import '../../../../l10n/generated/app_localizations.dart';
 import 'restaurant_list_screen.dart';
 
 class ClientShellScreen extends StatefulWidget {
@@ -26,6 +29,7 @@ class _ClientShellScreenState extends State<ClientShellScreen> {
     RestaurantListScreen(),
     ShopListScreen(),
     ClientOrdersScreen(),
+    MyOnDemandDeliveriesScreen(),
     ProfileScreen(),
   ];
 
@@ -39,31 +43,37 @@ class _ClientShellScreenState extends State<ClientShellScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final ordersProvider = context.watch<ClientOrdersProvider>();
     final cart = context.watch<CartProvider>();
     final activeCount = ordersProvider.activeOrders.length;
 
     final navItems = [
-      const NavItem(
+      NavItem(
         icon: Icons.restaurant_outlined,
         activeIcon: Icons.restaurant_rounded,
-        label: 'Restos',
+        label: l10n.navRestaurants,
       ),
-      const NavItem(
+      NavItem(
         icon: Icons.store_outlined,
         activeIcon: Icons.store_rounded,
-        label: 'Boutiques',
+        label: l10n.navShops,
       ),
       NavItem(
         icon: Icons.receipt_long_outlined,
         activeIcon: Icons.receipt_long_rounded,
-        label: 'Commandes',
+        label: l10n.navOrders,
         badgeCount: activeCount,
       ),
-      const NavItem(
+      NavItem(
+        icon: Icons.local_shipping_outlined,
+        activeIcon: Icons.local_shipping_rounded,
+        label: l10n.navOnDemand,
+      ),
+      NavItem(
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
-        label: 'Profil',
+        label: l10n.navProfile,
       ),
     ];
 
@@ -73,7 +83,7 @@ class _ClientShellScreenState extends State<ClientShellScreen> {
 
     final safeBottom = MediaQuery.of(context).padding.bottom;
     final navBottomMargin = safeBottom > 0 ? safeBottom + 8 : 20;
-    final navBarTotal = 72.0 + navBottomMargin;
+    final navBarTotal = animatedBottomNavContentHeight + navBottomMargin;
     final fabBottom = navBarTotal + 12;
 
     return Scaffold(
@@ -81,9 +91,8 @@ class _ClientShellScreenState extends State<ClientShellScreen> {
       extendBody: true,
       body: Stack(
         children: [
-          IndexedStack(
-            index: _currentIndex,
-            children: _pages,
+          BottomNavAwarePadding(
+            child: IndexedStack(index: _currentIndex, children: _pages),
           ),
           if (showCartFab)
             Positioned(
@@ -153,6 +162,7 @@ class _CartFabState extends State<_CartFab>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return AnimatedBuilder(
       animation: _pulse,
       builder: (context, child) {
@@ -171,7 +181,7 @@ class _CartFabState extends State<_CartFab>
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.3),
+                  color: Colors.black.withValues(alpha: 0.3),
                   blurRadius: 24,
                   offset: const Offset(0, 10),
                 ),
@@ -223,13 +233,13 @@ class _CartFabState extends State<_CartFab>
                   ],
                 ),
                 const SizedBox(width: 14),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Voir mon panier',
+                        l10n.viewCart,
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
@@ -238,7 +248,7 @@ class _CartFabState extends State<_CartFab>
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'Valider la commande',
+                        l10n.validateOrder,
                         style: TextStyle(
                           color: AppColors.yellow,
                           fontWeight: FontWeight.w700,
