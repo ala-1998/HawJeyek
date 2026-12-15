@@ -27,7 +27,7 @@ class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
 
-  static const String _androidEmulatorHost = '192.168.1.15';
+  static const String _androidEmulatorHost = '10.56.105.95';
   static const String _defaultHost = 'localhost';
   static const int _port = 5000;
   static const String _apiPath = '/api';

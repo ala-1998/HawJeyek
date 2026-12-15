@@ -25,6 +25,12 @@ export interface IOnDemandStatusEvent {
   note?: string;
 }
 
+export interface IOnDemandDeliveryRating {
+  score: number;
+  comment: string;
+  ratedAt: Date;
+}
+
 export interface IOnDemandDelivery extends Document {
   reference: string;
   customerId: Types.ObjectId;
@@ -36,8 +42,13 @@ export interface IOnDemandDelivery extends Document {
   size?: 'small' | 'medium' | 'large';
   status: OnDemandDeliveryStatus;
   acceptedOfferId?: Types.ObjectId | null;
+  deliveryFee?: number;
+  deliveryPrice?: number;
+  deliveryZoneName?: string;
+  pricingDistanceKm?: number;
   finalPrice?: number;
   confirmationCode?: string;
+  rating?: IOnDemandDeliveryRating | null;
   statusHistory: IOnDemandStatusEvent[];
   distanceKm?: number;
   etaMinutes?: number;
@@ -67,6 +78,15 @@ const StatusEventSchema = new Schema<IOnDemandStatusEvent>(
   { _id: false },
 );
 
+const OnDemandDeliveryRatingSchema = new Schema<IOnDemandDeliveryRating>(
+  {
+    score: { type: Number, required: true, min: 1, max: 5 },
+    comment: { type: String, trim: true, maxlength: 1000, default: '' },
+    ratedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const OnDemandDeliverySchema = new Schema<IOnDemandDelivery>(
   {
     reference: { type: String, required: true, unique: true, index: true },
@@ -89,8 +109,13 @@ const OnDemandDeliverySchema = new Schema<IOnDemandDelivery>(
       index: true,
     },
     acceptedOfferId: { type: Schema.Types.ObjectId, ref: 'DeliveryOffer', default: null },
+    deliveryFee: { type: Number, min: 0 },
+    deliveryPrice: { type: Number, min: 0 },
+    deliveryZoneName: { type: String, trim: true, maxlength: 100 },
+    pricingDistanceKm: { type: Number, min: 0 },
     finalPrice: { type: Number, min: 0 },
     confirmationCode: { type: String, match: /^\d{4}$/, select: false },
+    rating: { type: OnDemandDeliveryRatingSchema, default: null },
     statusHistory: { type: [StatusEventSchema], default: [] },
     distanceKm: { type: Number, min: 0 },
     etaMinutes: { type: Number, min: 0 },

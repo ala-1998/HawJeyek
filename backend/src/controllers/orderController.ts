@@ -13,6 +13,8 @@ import { Store } from '../models/Store';
 import { MenuItem } from '../models/MenuItem';
 import { PromoCode, type IPromoCode } from '../models/PromoCode';
 import { User } from '../models/User';
+import { Review } from '../models/Review';
+import { estimateDeliveryPrice } from '../services/deliveryPricingService';
 import {
   notifyOrderTaken,
   broadcastOrderToNearbyCouriers,
@@ -52,13 +54,6 @@ const buildReference = (): string => {
   const stamp = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
   const rand = Math.floor(1000 + Math.random() * 9000);
   return `HJ-${stamp}-${rand}`;
-};
-
-const computeDeliveryFee = (distanceKm: number): number => {
-  const base = 2.0;
-  const perKm = 0.7;
-  const raw = base + distanceKm * perKm;
-  return Math.round(raw * 100) / 100;
 };
 
 const computeEtaMinutes = (distanceKm: number, prepMinutes = 15): number => {
@@ -125,7 +120,11 @@ async function priceOrderItems(
 
       const matches = dbItem.options.flatMap((group, groupIndex) =>
         group.choices
-          .filter((choice) => choice.name === requestedOption.name)
+          .filter(
+            (choice) =>
+              choice.name === requestedOption.name &&
+              choice.isActive !== false,
+          )
           .map((choice) => ({ choice, group, groupIndex })),
       );
       if (matches.length !== 1) {
@@ -147,14 +146,26 @@ async function priceOrderItems(
       selected.push({ name: match.choice.name, price: match.choice.price });
     }
 
-    if (
-      dbItem.options.some(
-        (group, index) => group.required && !selectedGroups.has(index),
-      )
-    ) {
-      throw new OrderValidationError(
-        'Veuillez choisir les options obligatoires.',
-      );
+    for (const [groupIndex, group] of dbItem.options.entries()) {
+      const selectedCount = selectedGroups.get(groupIndex) ?? 0;
+      const activeChoicesCount = group.choices.filter(
+        (choice) => choice.isActive !== false,
+      ).length;
+      const minSelectable =
+        group.minSelectable ?? (group.required ? 1 : 0);
+      const maxSelectable =
+        group.maxSelectable ??
+        (group.multiSelect ? activeChoicesCount : 1);
+
+      if (
+        selectedCount < minSelectable ||
+        selectedCount > maxSelectable ||
+        (!group.multiSelect && selectedCount > 1)
+      ) {
+        throw new OrderValidationError(
+          `Les choix du groupe « ${group.name} » ne respectent pas les limites de sélection.`,
+        );
+      }
     }
 
     const unitPrice =
@@ -445,7 +456,22 @@ export const createOrder = async (
     );
 
     // ✅ Utilise le deliveryFee du store (fixé par l'admin)
-    const deliveryFee = store.deliveryFee ?? computeDeliveryFee(distanceKm);
+    const deliveryPricing = await estimateDeliveryPrice(
+      { lat: deliveryAddress.lat, lng: deliveryAddress.lng },
+      { lat: deliveryAddress.lat, lng: deliveryAddress.lng },
+    );
+    if (deliveryPricing.isOverLimit || deliveryPricing.price === null) {
+      res.status(422).json({
+        success: false,
+        message: deliveryPricing.message ?? 'Adresse hors zone de livraison.',
+      });
+      return;
+    }
+
+    const deliveryFee = deliveryPricing.price;
+    const commissionPercentApplied = store.commissionPercent ?? 0;
+    const commissionAmount =
+      Math.round(subtotal * commissionPercentApplied) / 100;
     const total =
       Math.round((subtotal - discountAmount + deliveryFee) * 100) / 100;
     const etaMinutes = computeEtaMinutes(distanceKm);
@@ -467,6 +493,8 @@ export const createOrder = async (
       ...(normalizedPromoCode ? { promoCode: normalizedPromoCode } : {}),
       discountAmount,
       deliveryFee,
+      commissionAmount,
+      commissionPercentApplied,
       total,
       etaMinutes,
       notes: notes ?? '',
@@ -535,7 +563,7 @@ export const updateOrderStatus = async (
       return;
     }
 
-    const order = await Order.findById(id);
+    let order = await Order.findById(id);
     if (!order) {
       res
         .status(404)
@@ -618,24 +646,66 @@ export const updateOrderStatus = async (
       }
     }
 
-    // Livraison terminée : libère le livreur
-    if (nextStatus === OrderStatus.DELIVERED && order.courierId) {
-      await User.findByIdAndUpdate(order.courierId, {
-        currentOrderId: null,
-        isAvailable: true,
-      });
-    }
-
-    order.status = nextStatus;
-    order.statusHistory.push({
+    const statusEvent = {
       status: nextStatus,
       at: new Date(),
       actorRole: user.role,
       actorId: new Types.ObjectId(user.id),
       note,
-    });
+    };
 
-    await order.save();
+    if (nextStatus === OrderStatus.DELIVERED) {
+      if (!order.courierId) {
+        res.status(409).json({
+          success: false,
+          message: 'Aucun livreur n’est assigné à cette commande.',
+        });
+        return;
+      }
+      if (!Number.isFinite(order.deliveryFee) || order.deliveryFee < 0) {
+        res.status(409).json({
+          success: false,
+          message: 'Les frais de livraison sont invalides; les gains ne peuvent pas être crédités.',
+        });
+        return;
+      }
+
+      const deliveredOrder = await Order.findOneAndUpdate(
+        { _id: order._id, status: currentStatus },
+        {
+          $set: { status: nextStatus },
+          $push: { statusHistory: statusEvent },
+        },
+        { new: true, runValidators: true },
+      );
+      if (!deliveredOrder) {
+        res.status(409).json({
+          success: false,
+          message: 'La commande a déjà été mise à jour.',
+        });
+        return;
+      }
+      order = deliveredOrder;
+
+      const courierUpdate = await User.updateOne(
+        { _id: order.courierId, role: 'courier' },
+        {
+          $inc: { pendingEarnings: order.deliveryFee },
+          $set: { currentOrderId: null, isAvailable: true },
+        },
+      );
+      if (courierUpdate.matchedCount === 0) {
+        res.status(409).json({
+          success: false,
+          message: 'Livreur introuvable pour créditer les gains.',
+        });
+        return;
+      }
+    } else {
+      order.status = nextStatus;
+      order.statusHistory.push(statusEvent);
+      await order.save();
+    }
 
     const io = req.app.get('io');
     if (io) {
@@ -727,7 +797,34 @@ export const getOrderById = async (
       return;
     }
 
-    res.status(200).json({ success: true, data: order });
+    const orderData = order.toObject();
+    if (user.role === 'client' && raw.customerId?._id?.toString() === user.id) {
+      const reviews = await Review.find({
+        orderId: order._id,
+        authorId: new Types.ObjectId(user.id),
+        targetType: { $in: ['store', 'courier'] },
+      })
+        .select('targetType rating')
+        .lean();
+      const reviewedTargets = reviews.map((review) => review.targetType);
+      const reviewRatings = Object.fromEntries(
+        reviews.map((review) => [review.targetType, review.rating]),
+      );
+      res.status(200).json({
+        success: true,
+        data: {
+          ...orderData,
+          isReviewed:
+            reviewedTargets.includes('store') &&
+            (!order.courierId || reviewedTargets.includes('courier')),
+          reviewedTargets,
+          reviewRatings,
+        },
+      });
+      return;
+    }
+
+    res.status(200).json({ success: true, data: orderData });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     res.status(500).json({ success: false, message });
@@ -1044,10 +1141,52 @@ export const listOrders = async (
       .sort({ createdAt: -1 })
       .limit(100);
 
+    let orderData: Array<Record<string, unknown>> = orders.map((order) =>
+      order.toObject() as unknown as Record<string, unknown>,
+    );
+    if (user.role === 'client' && orders.length > 0) {
+      const reviews = await Review.find({
+        orderId: { $in: orders.map((order) => order._id) },
+        authorId: new Types.ObjectId(user.id),
+        targetType: { $in: ['store', 'courier'] },
+      })
+        .select('orderId targetType rating')
+        .lean();
+      const reviewsByOrder = new Map<
+        string,
+        Array<{ targetType: string; rating: number }>
+      >();
+      for (const review of reviews) {
+        const key = review.orderId.toString();
+        const existing = reviewsByOrder.get(key) ?? [];
+        existing.push({
+          targetType: review.targetType,
+          rating: review.rating,
+        });
+        reviewsByOrder.set(key, existing);
+      }
+
+      orderData = orders.map((order) => {
+        const orderReviews = reviewsByOrder.get(order._id.toString()) ?? [];
+        const reviewedTargets = orderReviews.map((review) => review.targetType);
+        const reviewRatings = Object.fromEntries(
+          orderReviews.map((review) => [review.targetType, review.rating]),
+        );
+        return {
+          ...order.toObject(),
+          isReviewed:
+            reviewedTargets.includes('store') &&
+            (!order.courierId || reviewedTargets.includes('courier')),
+          reviewedTargets,
+          reviewRatings,
+        };
+      });
+    }
+
     res.status(200).json({
       success: true,
       count: orders.length,
-      data: orders,
+      data: orderData,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';

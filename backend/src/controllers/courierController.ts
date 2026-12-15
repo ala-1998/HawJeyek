@@ -3,6 +3,10 @@ import { Types } from 'mongoose';
 
 import { User } from '../models/User';
 import { Order, OrderStatus } from '../models/Order';
+import {
+  OnDemandDelivery,
+  OnDemandDeliveryStatus,
+} from '../models/OnDemandDelivery';
 import type { AuthedRequest } from '../types/auth';
 import { getUserSockets } from '../sockets/socketHandler';
 
@@ -133,35 +137,108 @@ export const getCourierStats = async (
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
-    const todayAgg = await Order.aggregate<{
-      _id: null;
-      count: number;
-      earnings: number;
-    }>([
-      {
-        $match: {
-          courierId,
-          status: OrderStatus.DELIVERED,
-          updatedAt: { $gte: startOfDay },
+    type DeliveryTotals = { _id: null; count: number; earnings: number };
+    const [
+      todayOrderAgg,
+      todayOnDemandAgg,
+      totalOrderAgg,
+      totalOnDemandAgg,
+      me,
+    ] = await Promise.all([
+      Order.aggregate<DeliveryTotals>([
+        {
+          $match: {
+            courierId,
+            status: OrderStatus.DELIVERED,
+            updatedAt: { $gte: startOfDay },
+          },
         },
-      },
-      {
-        $group: {
-          _id: null,
-          count: { $sum: 1 },
-          earnings: { $sum: '$deliveryFee' },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            earnings: { $sum: '$deliveryFee' },
+          },
         },
-      },
+      ]),
+      OnDemandDelivery.aggregate<DeliveryTotals>([
+        {
+          $match: {
+            courierId,
+            status: OnDemandDeliveryStatus.DELIVERED,
+          },
+        },
+        { $unwind: '$statusHistory' },
+        {
+          $match: {
+            'statusHistory.status': OnDemandDeliveryStatus.DELIVERED,
+            'statusHistory.at': { $gte: startOfDay },
+          },
+        },
+        {
+          $group: {
+            _id: '$_id',
+            earnings: {
+              $first: { $ifNull: ['$deliveryFee', { $ifNull: ['$deliveryPrice', 0] }] },
+            },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            earnings: { $sum: '$earnings' },
+          },
+        },
+      ]),
+      Order.aggregate<DeliveryTotals>([
+        {
+          $match: {
+            courierId,
+            status: OrderStatus.DELIVERED,
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            earnings: { $sum: '$deliveryFee' },
+          },
+        },
+      ]),
+      OnDemandDelivery.aggregate<DeliveryTotals>([
+        {
+          $match: {
+            courierId,
+            status: OnDemandDeliveryStatus.DELIVERED,
+          },
+        },
+        { $unwind: '$statusHistory' },
+        {
+          $match: {
+            'statusHistory.status': OnDemandDeliveryStatus.DELIVERED,
+          },
+        },
+        {
+          $group: {
+            _id: '$_id',
+            earnings: {
+              $first: { $ifNull: ['$deliveryFee', { $ifNull: ['$deliveryPrice', 0] }] },
+            },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            earnings: { $sum: '$earnings' },
+          },
+        },
+      ]),
+      User.findById(courierId).select(
+        'ratingAvg ratingCount isAvailable currentOrderId pendingEarnings totalPaidEarnings',
+      ),
     ]);
-
-    const totalAgg = await Order.aggregate<{ _id: null; count: number }>([
-      { $match: { courierId, status: OrderStatus.DELIVERED } },
-      { $group: { _id: null, count: { $sum: 1 } } },
-    ]);
-
-    const me = await User.findById(courierId).select(
-      'ratingAvg ratingCount isAvailable currentOrderId',
-    );
 
     res.status(200).json({
       success: true,
@@ -170,9 +247,18 @@ export const getCourierStats = async (
         currentOrderId: me?.currentOrderId ?? null,
         ratingAvg: me?.ratingAvg ?? 0,
         ratingCount: me?.ratingCount ?? 0,
-        earningsToday: Math.round((todayAgg[0]?.earnings ?? 0) * 100) / 100,
-        deliveriesToday: todayAgg[0]?.count ?? 0,
-        totalDeliveries: totalAgg[0]?.count ?? 0,
+        pendingEarnings: me?.pendingEarnings ?? 0,
+        totalPaidEarnings: me?.totalPaidEarnings ?? 0,
+        earningsToday:
+          Math.round(
+            ((todayOrderAgg[0]?.earnings ?? 0) +
+              (todayOnDemandAgg[0]?.earnings ?? 0)) *
+              100,
+          ) / 100,
+        deliveriesToday:
+          (todayOrderAgg[0]?.count ?? 0) + (todayOnDemandAgg[0]?.count ?? 0),
+        totalDeliveries:
+          (totalOrderAgg[0]?.count ?? 0) + (totalOnDemandAgg[0]?.count ?? 0),
       },
     });
   } catch (error) {
@@ -384,45 +470,177 @@ export const getCourierHistory = async (
         startDate.setHours(0, 0, 0, 0);
     }
 
-    const orders = await Order.find({
-      courierId,
-      status: OrderStatus.DELIVERED,
-      updatedAt: { $gte: startDate },
-    })
-      .populate('storeId', 'name image')
-      .populate('customerId', 'name')
-      .sort({ updatedAt: -1 })
-      .limit(100)
-      .lean();
+    const [orders, onDemandDeliveries] = await Promise.all([
+      Order.find({
+        courierId,
+        status: OrderStatus.DELIVERED,
+        updatedAt: { $gte: startDate },
+      })
+        .populate('storeId', 'name image')
+        .populate('customerId', 'name')
+        .sort({ updatedAt: -1 })
+        .lean(),
+      OnDemandDelivery.find({
+        courierId,
+        status: OnDemandDeliveryStatus.DELIVERED,
+        statusHistory: {
+          $elemMatch: {
+            status: OnDemandDeliveryStatus.DELIVERED,
+            at: { $gte: startDate },
+          },
+        },
+      })
+        .populate('customerId', 'name')
+        .lean(),
+    ]);
 
-    const totalEarnings = orders.reduce(
-      (s, o) => s + (o.deliveryFee ?? 0),
-      0,
-    );
-
-    const data = orders.map((o) => {
-      const store = o.storeId as any;
-      const customer = o.customerId as any;
+    const orderDeliveries = orders.map((order) => {
+      const store = order.storeId as any;
+      const customer = order.customerId as any;
       return {
-        id: o._id.toString(),
-        reference: o.reference,
+        id: order._id.toString(),
+        reference: order.reference,
+        type: 'order' as const,
         storeName: store?.name ?? 'Commerce',
         storeImage: store?.image ?? '',
         customerName: customer?.name ?? 'Client',
-        deliveryFee: o.deliveryFee,
-        total: o.total,
-        deliveredAt: o.updatedAt,
-        address: o.deliveryAddress?.address ?? '',
+        deliveryFee: order.deliveryFee,
+        total: order.total,
+        deliveredAt: order.updatedAt,
+        address: order.deliveryAddress?.address ?? '',
+      };
+    });
+
+    const onDemandHistory = onDemandDeliveries.map((delivery) => {
+      const customer = delivery.customerId as any;
+      const deliveredEvent = delivery.statusHistory.reduce<Date | null>(
+        (latest, event) =>
+          event.status === OnDemandDeliveryStatus.DELIVERED
+            ? event.at
+            : latest,
+        null,
+      );
+      const earnings = delivery.deliveryFee ?? delivery.deliveryPrice ?? 0;
+      return {
+        id: delivery._id.toString(),
+        reference: delivery.reference,
+        type: 'on_demand' as const,
+        storeName: 'Livraison à la demande',
+        storeImage: '',
+        description: delivery.description,
+        customerName: customer?.name ?? 'Client',
+        deliveryFee: earnings,
+        total: earnings,
+        deliveredAt: deliveredEvent ?? delivery.updatedAt,
+        address: delivery.dropoffAddress.address,
+        pickupAddress: delivery.pickupAddress.address,
+        dropoffAddress: delivery.dropoffAddress.address,
+      };
+    });
+
+    const deliveries = [...orderDeliveries, ...onDemandHistory].sort(
+      (left, right) =>
+        new Date(right.deliveredAt).getTime() -
+        new Date(left.deliveredAt).getTime(),
+    );
+    const totalEarnings = deliveries.reduce(
+      (sum, delivery) => sum + delivery.deliveryFee,
+      0,
+    );
+
+    res.json({
+      success: true,
+      data: {
+        period: period ?? 'today',
+        count: deliveries.length,
+        totalEarnings: Math.round(totalEarnings * 100) / 100,
+        deliveries,
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const getCourierEarnings = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = (req as AuthedRequest).user;
+    if (!user || user.role !== 'courier') {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const courierId = new Types.ObjectId(user.id);
+    const [courier, orders, onDemandDeliveries] = await Promise.all([
+      User.findOne({ _id: courierId, role: 'courier' }).select(
+        'pendingEarnings totalPaidEarnings',
+      ),
+      Order.find({ courierId, status: OrderStatus.DELIVERED })
+        .select('reference deliveryFee updatedAt')
+        .populate('storeId', 'name')
+        .sort({ updatedAt: -1 })
+        .limit(50)
+        .lean(),
+      OnDemandDelivery.find({
+        courierId,
+        status: OnDemandDeliveryStatus.DELIVERED,
+      })
+        .select('reference deliveryFee description statusHistory updatedAt')
+        .sort({ updatedAt: -1 })
+        .limit(50)
+        .lean(),
+    ]);
+
+    if (!courier) {
+      res.status(404).json({ success: false, message: 'Livreur introuvable.' });
+      return;
+    }
+
+    const orderHistory = orders.map((order) => {
+      const store = order.storeId as unknown as { name?: string } | null;
+      return {
+        id: order._id.toString(),
+        reference: order.reference,
+        type: 'order' as const,
+        description: store?.name ?? 'Commande restaurant',
+        amount: order.deliveryFee,
+        deliveredAt: order.updatedAt,
+      };
+    });
+    const onDemandHistory = onDemandDeliveries.map((delivery) => {
+      const deliveredEvent = delivery.statusHistory.reduce<Date | null>(
+        (latest, event) =>
+          event.status === OnDemandDeliveryStatus.DELIVERED
+            ? event.at
+            : latest,
+        null,
+      );
+      return {
+        id: delivery._id.toString(),
+        reference: delivery.reference,
+        type: 'on_demand' as const,
+        description: delivery.description,
+        amount: delivery.deliveryFee ?? delivery.deliveryPrice ?? 0,
+        deliveredAt: deliveredEvent ?? delivery.updatedAt,
       };
     });
 
     res.json({
       success: true,
       data: {
-        period: period ?? 'today',
-        count: data.length,
-        totalEarnings: Math.round(totalEarnings * 100) / 100,
-        deliveries: data,
+        pendingEarnings: courier.pendingEarnings ?? 0,
+        totalPaidEarnings: courier.totalPaidEarnings ?? 0,
+        history: [...orderHistory, ...onDemandHistory]
+          .sort(
+            (first, second) =>
+              new Date(second.deliveredAt).getTime() -
+              new Date(first.deliveredAt).getTime(),
+          )
+          .slice(0, 50),
       },
     });
   } catch (error) {

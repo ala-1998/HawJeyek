@@ -1,11 +1,11 @@
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
+import { getAuth } from 'firebase-admin/auth';
 
-import { User, type UserRole } from '../models/User';
+import { User } from '../models/User';
+import { getFirebaseApp } from '../config/firebase';
 import type { AuthedRequest } from '../types/auth';
 import { signAuthToken } from '../utils/jwt';
-
-const REGISTER_ROLES: UserRole[] = ['client', 'courier', 'merchant'];
 
 function parseLocation(
   body: Record<string, unknown>,
@@ -28,7 +28,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     email?: string;
     password?: string;
     phone?: string;
-    role?: UserRole;
+    role?: unknown;
   };
 
   if (!name || !email || !password || !phone) {
@@ -36,11 +36,21 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const selectedRole: UserRole =
-    role && REGISTER_ROLES.includes(role) ? role : 'client';
+  if (role !== undefined && role !== 'client') {
+    res.status(403).json({ message: 'Public registration is limited to clients' });
+    return;
+  }
 
-  const existing = await User.findOne({ email: email.toLowerCase() });
+  const existing = await User.findOne({ email: email.toLowerCase() }).select(
+    '+password',
+  );
   if (existing) {
+    if (existing.googleId && !existing.password) {
+      res.status(409).json({
+        message: 'Cet email est déjà utilisé avec Google.',
+      });
+      return;
+    }
     res.status(409).json({ message: 'Email already registered' });
     return;
   }
@@ -50,8 +60,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     email,
     password,
     phone,
-    role: selectedRole,
-    isAvailable: selectedRole === 'courier' ? false : undefined,
+    role: 'client',
     location: parseLocation(req.body as Record<string, unknown>),
   });
 
@@ -62,8 +71,8 @@ export async function register(req: Request, res: Response): Promise<void> {
 export async function login(req: Request, res: Response): Promise<void> {
   const { email, password } = req.body as { email?: string; password?: string };
 
-  if (!email || !password) {
-    res.status(400).json({ message: 'email and password are required' });
+  if (!email) {
+    res.status(400).json({ message: 'email is required' });
     return;
   }
 
@@ -71,7 +80,23 @@ export async function login(req: Request, res: Response): Promise<void> {
     '+password',
   );
   if (!user) {
+    if (!password) {
+      res.status(400).json({ message: 'email and password are required' });
+      return;
+    }
     res.status(401).json({ message: 'Invalid credentials' });
+    return;
+  }
+
+  if (!user.password) {
+    res.status(400).json({
+      message: 'Ce compte utilise Google. Cliquez sur Continuer avec Google.',
+    });
+    return;
+  }
+
+  if (!password) {
+    res.status(400).json({ message: 'email and password are required' });
     return;
   }
 
@@ -79,6 +104,78 @@ export async function login(req: Request, res: Response): Promise<void> {
   if (!matches) {
     res.status(401).json({ message: 'Invalid credentials' });
     return;
+  }
+
+  const token = signAuthToken({ id: user.id, role: user.role });
+  res.json({ token, user });
+}
+
+export async function googleLogin(req: Request, res: Response): Promise<void> {
+  const idToken =
+    typeof req.body === 'object' && req.body !== null
+      ? (req.body as { idToken?: unknown }).idToken
+      : undefined;
+  if (typeof idToken !== 'string' || !idToken.trim()) {
+    res.status(400).json({ message: 'idToken is required' });
+    return;
+  }
+
+  const firebaseApp = getFirebaseApp();
+  if (!firebaseApp) {
+    res.status(503).json({
+      message: 'La connexion Google est temporairement indisponible.',
+    });
+    return;
+  }
+
+  let decodedToken;
+  try {
+    decodedToken = await getAuth(firebaseApp).verifyIdToken(idToken);
+  } catch {
+    res.status(401).json({ message: 'Token Google invalide ou expiré.' });
+    return;
+  }
+
+  const { email, name, picture, uid } = decodedToken;
+  if (!email) {
+    res.status(400).json({
+      message: 'Le compte Google doit fournir une adresse email.',
+    });
+    return;
+  }
+
+  const normalizedEmail = email.toLowerCase();
+  let user = await User.findOne({
+    $or: [{ email: normalizedEmail }, { googleId: uid }],
+  }).select('+password');
+
+  if (user && user.role !== 'client') {
+    res.status(403).json({
+      message: 'Ce compte n’est pas un compte client.',
+    });
+    return;
+  }
+
+  if (user) {
+    let changed = false;
+    if (!user.googleId) {
+      user.googleId = uid;
+      changed = true;
+    }
+    if (!user.avatar && picture) {
+      user.avatar = picture;
+      changed = true;
+    }
+    if (changed) await user.save();
+  } else {
+    user = await User.create({
+      name: name || normalizedEmail.split('@')[0],
+      email: normalizedEmail,
+      phone: '',
+      role: 'client',
+      googleId: uid,
+      avatar: picture,
+    });
   }
 
   const token = signAuthToken({ id: user.id, role: user.role });

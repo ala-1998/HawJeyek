@@ -10,6 +10,36 @@ import '../../data/repositories/promotion_repository.dart';
 import '../../data/repositories/store_repository.dart';
 import '../widgets/promotion_banner.dart';
 
+List<MenuItemModel> applyPromotionsToMenu(
+  List<MenuItemModel> menu,
+  List<PromotionModel> promotions,
+) {
+  return menu.map((item) {
+    for (final promotion in promotions) {
+      if (!promotion.title.toLowerCase().contains(item.name.toLowerCase())) {
+        continue;
+      }
+      final discount = RegExp(
+        r'(\d+(?:[.,]\d+)?)\s*%',
+      ).firstMatch(promotion.discountLabel);
+      if (discount == null) continue;
+      final percentage = double.tryParse(
+        discount.group(1)!.replaceAll(',', '.'),
+      );
+      if (percentage == null || percentage <= 0 || percentage >= 100) {
+        continue;
+      }
+      return item.withPromo(
+        MenuItemPromo(
+          price: item.price * (1 - percentage / 100),
+          isActive: promotion.isActive,
+        ),
+      );
+    }
+    return item;
+  }).toList();
+}
+
 class RestaurantDetailScreen extends StatefulWidget {
   final String storeId;
   final String storeName;
@@ -21,8 +51,7 @@ class RestaurantDetailScreen extends StatefulWidget {
   });
 
   @override
-  State<RestaurantDetailScreen> createState() =>
-      _RestaurantDetailScreenState();
+  State<RestaurantDetailScreen> createState() => _RestaurantDetailScreenState();
 }
 
 class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
@@ -57,11 +86,12 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
       } catch (_) {
         promos = const [];
       }
+      final menuWithPromos = applyPromotionsToMenu(result.menu, promos);
 
       if (!mounted) return;
       setState(() {
         _store = result.store;
-        _menu = result.menu;
+        _menu = menuWithPromos;
         _promotions = promos;
         _isLoading = false;
       });
@@ -136,9 +166,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
             surfaceTintColor: Colors.transparent,
             leading: Padding(
               padding: const EdgeInsets.all(8),
-              child: _circleButton(
-                onTap: () => Navigator.of(context).pop(),
-              ),
+              child: _circleButton(onTap: () => Navigator.of(context).pop()),
             ),
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
@@ -194,10 +222,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                           icon: Icons.check_circle_rounded,
                         )
                       else
-                        const AppBadge(
-                          text: 'FERMÉ',
-                          bg: AppColors.danger,
-                        ),
+                        const AppBadge(text: 'FERMÉ', bg: AppColors.danger),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -329,10 +354,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
             const SizedBox(height: 4),
             Text(
               value,
-              style: const TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 13,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -392,9 +414,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
               child: const Text('Annuler'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.black,
-              ),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.black),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Remplacer'),
             ),
@@ -524,14 +544,7 @@ class _MenuItemCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Text(
-                      '${item.price.toStringAsFixed(2)} DT',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                        color: AppColors.orangeDark,
-                      ),
-                    ),
+                    MenuItemPrice(item: item),
                     const Spacer(),
                     GestureDetector(
                       onTap: onAdd,
@@ -561,6 +574,48 @@ class _MenuItemCard extends StatelessWidget {
   }
 }
 
+class MenuItemPrice extends StatelessWidget {
+  final MenuItemModel item;
+
+  const MenuItemPrice({super.key, required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!item.hasActivePromo) {
+      return Text(
+        '${item.price.toStringAsFixed(2)} DT',
+        style: const TextStyle(
+          fontWeight: FontWeight.w900,
+          fontSize: 15,
+          color: AppColors.orangeDark,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${item.promo!.price.toStringAsFixed(2)} DT',
+          style: const TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: 15,
+            color: AppColors.orangeDark,
+          ),
+        ),
+        Text(
+          '${item.price.toStringAsFixed(2)} DT',
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textSecondary,
+            decoration: TextDecoration.lineThrough,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 // ---------- Options Modal ----------
 
 class _OptionsModal extends StatefulWidget {
@@ -584,8 +639,9 @@ class _OptionsModalState extends State<_OptionsModal> {
   }
 
   bool _isGroupValid(MenuOptionGroup group) {
-    if (!group.required) return true;
-    return (_selected[group.name]?.isNotEmpty ?? false);
+    final selectedCount = _selected[group.name]?.length ?? 0;
+    return selectedCount >= group.minSelectable &&
+        selectedCount <= group.maxSelectable;
   }
 
   double get _totalPrice {
@@ -600,12 +656,18 @@ class _OptionsModalState extends State<_OptionsModal> {
   }
 
   void _toggle(MenuOptionGroup group, int index) {
+    if (index < 0 ||
+        index >= group.choices.length ||
+        !group.choices[index].isActive) {
+      return;
+    }
+
     final set = _selected[group.name]!;
     setState(() {
       if (group.multiSelect) {
         if (set.contains(index)) {
           set.remove(index);
-        } else {
+        } else if (set.length < group.maxSelectable) {
           set.add(index);
         }
       } else {
@@ -629,7 +691,9 @@ class _OptionsModalState extends State<_OptionsModal> {
     if (invalid.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Sélection obligatoire : ${invalid.join(', ')}'),
+          content: Text(
+            'Respectez les limites de sélection : ${invalid.join(', ')}',
+          ),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -730,16 +794,38 @@ class _OptionsModalState extends State<_OptionsModal> {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      for (int i = 0; i < group.choices.length; i++)
-                        _OptionRow(
-                          label: group.choices[i].name,
-                          price: group.choices[i].price,
-                          selected:
-                          (_selected[group.name] ?? {}).contains(i),
-                          multiSelect: group.multiSelect,
-                          onTap: () => _toggle(group, i),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          'Choisissez ${group.minSelectable} à ${group.maxSelectable}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textTertiary,
+                          ),
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (int i = 0; i < group.choices.length; i++) ...[
+                        Builder(
+                          builder: (context) {
+                            final choice = group.choices[i];
+                            final selected = (_selected[group.name] ?? {})
+                                .contains(i);
+                            final atMaximum =
+                                (_selected[group.name]?.length ?? 0) >=
+                                group.maxSelectable;
+                            return _OptionRow(
+                              label: choice.name,
+                              price: choice.price,
+                              selected: selected,
+                              multiSelect: group.multiSelect,
+                              disabled:
+                                  !choice.isActive || (!selected && atMaximum),
+                              onTap: () => _toggle(group, i),
+                            );
+                          },
+                        ),
+                      ],
                       const SizedBox(height: 12),
                     ],
                   ],
@@ -751,7 +837,9 @@ class _OptionsModalState extends State<_OptionsModal> {
               child: AppGradientButton(
                 label: 'Ajouter • ${_totalPrice.toStringAsFixed(2)} DT',
                 icon: Icons.shopping_cart_rounded,
-                onPressed: _confirm,
+                onPressed: widget.item.options.every(_isGroupValid)
+                    ? _confirm
+                    : null,
               ),
             ),
           ],
@@ -766,6 +854,7 @@ class _OptionRow extends StatelessWidget {
   final double price;
   final bool selected;
   final bool multiSelect;
+  final bool disabled;
   final VoidCallback onTap;
 
   const _OptionRow({
@@ -773,24 +862,31 @@ class _OptionRow extends StatelessWidget {
     required this.price,
     required this.selected,
     required this.multiSelect,
+    this.disabled = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: disabled ? null : onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
         decoration: BoxDecoration(
-          color: selected
+          color: disabled
+              ? Colors.grey.shade100
+              : selected
               ? AppColors.yellow.withValues(alpha: 0.12)
               : AppColors.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
-            color: selected ? AppColors.orangeDark : Colors.transparent,
+            color: selected
+                ? AppColors.orangeDark
+                : disabled
+                ? Colors.grey.shade200
+                : Colors.transparent,
             width: 1.5,
           ),
         ),
@@ -809,10 +905,10 @@ class _OptionRow extends StatelessWidget {
               ),
               child: selected
                   ? const Icon(
-                Icons.check_rounded,
-                size: 14,
-                color: AppColors.yellow,
-              )
+                      Icons.check_rounded,
+                      size: 14,
+                      color: AppColors.yellow,
+                    )
                   : null,
             ),
             const SizedBox(width: 12),
@@ -822,15 +918,25 @@ class _OptionRow extends StatelessWidget {
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
-                ),
+                ).copyWith(color: disabled ? Colors.grey.shade500 : null),
               ),
             ),
-            if (price > 0)
+            if (!disabled && price > 0)
               Text(
                 '+ ${price.toStringAsFixed(2)} DT',
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   color: AppColors.orangeDark,
+                ),
+              ),
+            if (!selected && !disabled && price <= 0) const SizedBox.shrink(),
+            if (disabled)
+              const Text(
+                'Indisponible',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textTertiary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
           ],

@@ -11,17 +11,22 @@ export interface GeoPoint {
 export interface IUser {
   name: string;
   email: string;
-  password: string;
+  password?: string;
   phone: string;
   role: UserRole;
+  googleId?: string;
+  avatar?: string;
   location?: GeoPoint;
   ratingAvg: number;
   ratingCount: number;
   isAvailable: boolean;
+  fcmTokens: string[];
   fcmToken?: string;
   fcmTokenUpdatedAt?: Date;
   currentOrderId?: Types.ObjectId | null;
   lastLocationAt?: Date;
+  pendingEarnings: number;
+  totalPaidEarnings: number;
 }
 
 const geoPointSchema = new Schema<GeoPoint>(
@@ -47,8 +52,17 @@ const userSchema = new Schema<IUser>(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true },
-    password: { type: String, required: true, minlength: 6, select: false },
-    phone: { type: String, required: true, trim: true },
+    password: { type: String, required: false, minlength: 6, select: false },
+    phone: {
+      type: String,
+      required: function (this: IUser) {
+        return !this.googleId;
+      },
+      trim: true,
+      default: '',
+    },
+    googleId: { type: String, unique: true, sparse: true },
+    avatar: { type: String },
     role: {
       type: String,
       enum: ['client', 'courier', 'merchant', 'admin'],
@@ -57,6 +71,7 @@ const userSchema = new Schema<IUser>(
     location: { type: geoPointSchema },
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
+    fcmTokens: { type: [String], default: [] },
     fcmToken: { type: String, default: null },
     fcmTokenUpdatedAt: { type: Date, default: null },
     isAvailable: { type: Boolean, default: false, index: true },
@@ -65,6 +80,8 @@ const userSchema = new Schema<IUser>(
       ref: 'Order',
       default: null,
     },
+    pendingEarnings: { type: Number, default: 0, min: 0 },
+    totalPaidEarnings: { type: Number, default: 0, min: 0 },
     lastLocationAt: { type: Date },
   },
   { timestamps: true },
@@ -77,7 +94,7 @@ userSchema.index({ location: '2dsphere' });
 userSchema.index({ role: 1, isAvailable: 1 });
 
 userSchema.pre('save', async function hashPassword() {
-  if (!this.isModified('password')) {
+  if (!this.isModified('password') || !this.password) {
     return;
   }
   this.password = await bcrypt.hash(this.password, 10);

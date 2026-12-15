@@ -18,42 +18,80 @@ export async function sendToUser(
 ): Promise<void> {
   if (!isFirebaseReady()) return;
 
-  try {
-    const user = await User.findById(userId).select('fcmToken');
-    if (!user?.fcmToken) return;
+  const user = await User.findById(userId).select('fcmToken fcmTokens');
+  if (!user) return;
 
-    await getMessaging().send({
-      token: user.fcmToken,
-      notification: {
-        title: payload.title,
-        body: payload.body,
-      },
-      data: payload.data ?? {},
-      android: {
-        priority: 'high',
-        notification: {
-          channelId: 'hawjeyek_default',
-          sound: payload.sound ?? 'default',
-          priority: 'high',
-        },
-      },
-      apns: {
-        payload: {
-          aps: {
-            sound: payload.sound ?? 'default',
-            badge: 1,
+  const tokens = [
+    ...new Set(
+      [...(user.fcmTokens ?? []), user.fcmToken].filter(
+        (token): token is string => Boolean(token),
+      ),
+    ),
+  ];
+  if (tokens.length === 0) return;
+
+  const invalidTokens: string[] = [];
+  await Promise.all(
+    tokens.map(async (token) => {
+      try {
+        await getMessaging().send({
+          token,
+          notification: {
+            title: payload.title,
+            body: payload.body,
           },
-        },
-      },
+          data: payload.data ?? {},
+          android: {
+            priority: 'high',
+            notification: {
+              channelId: 'hawjeyek_default',
+              sound: payload.sound ?? 'default',
+              priority: 'high',
+            },
+          },
+          apns: {
+            payload: {
+              aps: {
+                sound: payload.sound ?? 'default',
+                badge: 1,
+              },
+            },
+          },
+        });
+      } catch (error) {
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? error.code
+            : undefined;
+        if (
+          code === 'messaging/registration-token-not-registered' ||
+          code === 'messaging/invalid-registration-token'
+        ) {
+          invalidTokens.push(token);
+          return;
+        }
+        console.error(`Échec d'envoi FCM à l'utilisateur ${userId}:`, error);
+      }
+    }),
+  );
+
+  if (invalidTokens.length > 0) {
+    await User.findByIdAndUpdate(userId, {
+      $pull: { fcmTokens: { $in: invalidTokens } },
+      ...(user.fcmToken && invalidTokens.includes(user.fcmToken)
+        ? { $set: { fcmToken: null, fcmTokenUpdatedAt: null } }
+        : {}),
     });
-  } catch (error: any) {
-    if (
-      error?.code === 'messaging/registration-token-not-registered' ||
-      error?.code === 'messaging/invalid-registration-token'
-    ) {
-      await User.findByIdAndUpdate(userId, { fcmToken: null });
-    }
   }
+}
+
+export async function sendPushNotification(
+  userId: string | Types.ObjectId,
+  title: string,
+  body: string,
+  data: Record<string, string> = {},
+): Promise<void> {
+  await sendToUser(userId, { title, body, data });
 }
 
 // ---------- Envoi à plusieurs users ----------

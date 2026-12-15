@@ -1,10 +1,10 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import {
   uploadImage,
   deleteImage,
 } from '../controllers/uploadController';
-import { authenticate } from '../middlewares/authMiddleware';
+import { authenticate, authorize } from '../middlewares/authMiddleware';
 
 const router = Router();
 
@@ -24,9 +24,26 @@ const upload = multer({
   },
 });
 
+const receiveImage: RequestHandler = (req, res, next) => {
+  upload.single('image')(req, res, (error?: unknown) => {
+    if (!error) {
+      next();
+      return;
+    }
+
+    const statusCode =
+      error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE'
+        ? 413
+        : 400;
+    const message =
+      error instanceof Error ? error.message : 'Impossible de recevoir le fichier.';
+    res.status(statusCode).json({ success: false, message });
+  });
+};
+
 router.use(authenticate);
 
-router.post('/', upload.single('image'), uploadImage);
+router.post('/', authorize('admin', 'merchant'), receiveImage, uploadImage);
 router.delete('/:publicId', deleteImage);
 
 export default router;

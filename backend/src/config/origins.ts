@@ -1,18 +1,25 @@
 export function getAllowedOrigins(): string[] {
-  const origins = (process.env.CLIENT_ORIGIN ?? '')
+  const configuredOrigins =
+    process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || '';
+  const origins = configuredOrigins
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
 
   if (origins.includes('*')) {
-    throw new Error('CLIENT_ORIGIN must list explicit origins, not "*".');
+    throw new Error('CLIENT_URL must list explicit origins, not "*".');
   }
 
   return [...new Set(origins)];
 }
 
 export function isAllowedOrigin(origin: string | undefined): boolean {
-  return !origin || getAllowedOrigins().includes(origin);
+  if (!origin || getAllowedOrigins().includes(origin)) return true;
+
+  return (
+    process.env.NODE_ENV !== 'production' &&
+    /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin)
+  );
 }
 
 export function assertOriginsConfiguration(): void {
@@ -20,6 +27,6 @@ export function assertOriginsConfiguration(): void {
     process.env.NODE_ENV === 'production' &&
     getAllowedOrigins().length === 0
   ) {
-    throw new Error('CLIENT_ORIGIN is required in production.');
+    throw new Error('CLIENT_URL is required in production.');
   }
 }

@@ -114,330 +114,386 @@ class _RestaurantListScreenState extends State<RestaurantListScreen> {
       backgroundColor: AppColors.bg,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          onRefresh: _loadAll,
-          color: AppColors.orangeDark,
-          child: CustomScrollView(
-            slivers: [
-              // ==========================================
-              // 🎯 TOP SECTION (Blanc m3a radius men louta)
-              // ==========================================
-              SliverToBoxAdapter(
-                child: Container(
-                  padding: const EdgeInsets.only(bottom: 20),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(
-                      bottom: Radius.circular(30),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      // ---------- Header ----------
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    l10n.deliveryTo,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textTertiary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isLandscape = constraints.maxWidth > constraints.maxHeight;
+            return RefreshIndicator(
+              onRefresh: _loadAll,
+              color: AppColors.orangeDark,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  // ==========================================
+                  // 🎯 TOP SECTION (Blanc m3a radius men louta)
+                  // ==========================================
+                  SliverToBoxAdapter(
+                    child: Container(
+                      padding: EdgeInsets.only(bottom: isLandscape ? 10 : 20),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.vertical(
+                          bottom: Radius.circular(30),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          // ---------- Header ----------
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              isLandscape ? 18 : 24,
+                              isLandscape ? 8 : 16,
+                              isLandscape ? 18 : 24,
+                              isLandscape ? 10 : 20,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        l10n.myLocation,
+                                        l10n.deliveryTo,
                                         style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 18,
-                                          color: AppColors.black,
+                                          fontSize: 12,
+                                          color: AppColors.textTertiary,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                                      SizedBox(width: 4),
-                                      Icon(
-                                        Icons.keyboard_arrow_down_rounded,
-                                        color: AppColors.black,
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            l10n.myLocation,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 18,
+                                              color: AppColors.black,
+                                            ),
+                                          ),
+                                          SizedBox(width: 4),
+                                          Icon(
+                                            Icons.keyboard_arrow_down_rounded,
+                                            color: AppColors.black,
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
-                                ],
+                                ),
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surface,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Icon(
+                                    Icons.notifications_none_rounded,
+                                    color: AppColors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // ---------- Search ----------
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isLandscape ? 18 : 24,
+                            ),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColors.bg,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.pill,
+                                ),
+                              ),
+                              child: TextField(
+                                controller: _searchController,
+                                textInputAction: TextInputAction.search,
+                                onSubmitted: (_) => _loadStores(),
+                                decoration: InputDecoration(
+                                  hintText: l10n.searchPlaceholder,
+                                  hintStyle: const TextStyle(
+                                    color: AppColors.textTertiary,
+                                    fontSize: 14,
+                                  ),
+                                  prefixIcon: const Icon(
+                                    Icons.search_rounded,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    vertical: isLandscape ? 10 : 16,
+                                  ),
+                                ),
                               ),
                             ),
-                            Container(
-                              width: 46,
-                              height: 46,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(16),
+                          ),
+
+                          SizedBox(height: isLandscape ? 10 : 20),
+
+                          // ---------- Catégories (Style Ronds) ----------
+                          SizedBox(
+                            height: isLandscape ? 78 : 104,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isLandscape ? 18 : 24,
                               ),
-                              child: const Icon(
-                                Icons.notifications_none_rounded,
-                                color: AppColors.black,
+                              itemCount: categories.length + 1,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 16),
+                              itemBuilder: (_, i) {
+                                if (i == categories.length) {
+                                  return SizedBox(
+                                    width: 150,
+                                    child: Material(
+                                      color: AppColors.black,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.lg,
+                                      ),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.lg,
+                                        ),
+                                        onTap: () => Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                const CreateOnDemandDeliveryScreen(),
+                                          ),
+                                        ),
+                                        child: const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.md,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.local_shipping_rounded,
+                                                color: AppColors.yellow,
+                                                size: 26,
+                                              ),
+                                              SizedBox(width: AppSpacing.sm),
+                                              Expanded(
+                                                child: Text(
+                                                  'Demander une livraison',
+                                                  maxLines: 2,
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 11,
+                                                    height: 1.2,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final cat = categories[i];
+                                final isSelected = cat.key == _selectedCategory;
+                                return GestureDetector(
+                                  onTap: () {
+                                    setState(() => _selectedCategory = cat.key);
+                                    _loadStores();
+                                  },
+                                  child: Column(
+                                    children: [
+                                      Container(
+                                        width: isLandscape ? 46 : 60,
+                                        height: isLandscape ? 46 : 60,
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? AppColors.yellow
+                                              : AppColors.surface,
+                                          shape: BoxShape.circle,
+                                          boxShadow: isSelected
+                                              ? AppShadow.yellowGlow
+                                              : [],
+                                        ),
+                                        child: Icon(
+                                          cat.icon,
+                                          color: isSelected
+                                              ? AppColors.black
+                                              : AppColors.textSecondary,
+                                          size: isLandscape ? 22 : 28,
+                                        ),
+                                      ),
+                                      SizedBox(height: isLandscape ? 4 : 8),
+                                      Text(
+                                        cat.label,
+                                        style: TextStyle(
+                                          fontSize: isLandscape ? 10 : 12,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w900
+                                              : FontWeight.w600,
+                                          color: isSelected
+                                              ? AppColors.black
+                                              : AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // ==========================================
+                  // 🎯 CARROUSEL PROMOTIONS
+                  // ==========================================
+                  if (_carouselPromotions.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: isLandscape ? 10 : 20),
+                        child: PromoCarousel(
+                          promotions: _carouselPromotions,
+                          onTap: (promo) {
+                            if (promo.storeId.isNotEmpty) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => RestaurantDetailScreen(
+                                    storeId: promo.storeId,
+                                    storeName: promo.storeName,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+
+                  // ==========================================
+                  // 🎯 CONTENU (Liste des restaurants)
+                  // ==========================================
+                  if (_isLoading)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.orangeDark,
+                        ),
+                      ),
+                    )
+                  else if (_error != null)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _ErrorView(message: _error!, onRetry: _loadAll),
+                    )
+                  else if (_stores.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: Text(l10n.noRestaurantsFound)),
+                    )
+                  else ...[
+                    // Titre
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          isLandscape ? 12 : 24,
+                          24,
+                          isLandscape ? 8 : 16,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              l10n.popularRestaurants,
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              l10n.restaurantResultCount(_stores.length),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textTertiary,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
                         ),
                       ),
-
-                      // ---------- Search ----------
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.bg,
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                          ),
-                          child: TextField(
-                            controller: _searchController,
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: (_) => _loadStores(),
-                            decoration: InputDecoration(
-                              hintText: l10n.searchPlaceholder,
-                              hintStyle: const TextStyle(
-                                color: AppColors.textTertiary,
-                                fontSize: 14,
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.search_rounded,
-                                color: AppColors.textSecondary,
-                              ),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 16,
-                              ),
-                            ),
-                          ),
-                        ),
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        isLandscape ? 18 : 24,
+                        0,
+                        isLandscape ? 18 : 24,
+                        40,
                       ),
-
-                      const SizedBox(height: 20),
-
-                      // ---------- Catégories (Style Ronds) ----------
-                      SizedBox(
-                        height: 104,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          itemCount: categories.length + 1,
-                          separatorBuilder: (_, _) => const SizedBox(width: 16),
-                          itemBuilder: (_, i) {
-                            if (i == categories.length) {
-                              return SizedBox(
-                                width: 150,
-                                child: Material(
-                                  color: AppColors.black,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.lg,
+                      sliver: isLandscape
+                          ? SliverGrid.builder(
+                              itemCount: _stores.length,
+                              gridDelegate:
+                                  const SliverGridDelegateWithMaxCrossAxisExtent(
+                                    maxCrossAxisExtent: 440,
+                                    mainAxisExtent: 138,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
                                   ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.lg,
+                              itemBuilder: (_, i) {
+                                final store = _stores[i];
+                                return _LandscapeStoreCard(
+                                  store: store,
+                                  hasPromo: _storeIdsWithPromo.contains(
+                                    store.id,
+                                  ),
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => RestaurantDetailScreen(
+                                        storeId: store.id,
+                                        storeName: store.name,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            )
+                          : SliverList.builder(
+                              itemCount: _stores.length,
+                              itemBuilder: (_, i) {
+                                final store = _stores[i];
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 20),
+                                  child: _ModernStoreCard(
+                                    store: store,
+                                    hasPromo: _storeIdsWithPromo.contains(
+                                      store.id,
                                     ),
                                     onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const CreateOnDemandDeliveryScreen(),
-                                      ),
-                                    ),
-                                    child: const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.md,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.local_shipping_rounded,
-                                            color: AppColors.yellow,
-                                            size: 26,
-                                          ),
-                                          SizedBox(width: AppSpacing.sm),
-                                          Expanded(
-                                            child: Text(
-                                              'Demander une livraison',
-                                              maxLines: 2,
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 11,
-                                                height: 1.2,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                                      MaterialPageRoute(
+                                        builder: (_) => RestaurantDetailScreen(
+                                          storeId: store.id,
+                                          storeName: store.name,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              );
-                            }
-                            final cat = categories[i];
-                            final isSelected = cat.key == _selectedCategory;
-                            return GestureDetector(
-                              onTap: () {
-                                setState(() => _selectedCategory = cat.key);
-                                _loadStores();
+                                );
                               },
-                              child: Column(
-                                children: [
-                                  Container(
-                                    width: 60,
-                                    height: 60,
-                                    decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? AppColors.yellow
-                                          : AppColors.surface,
-                                      shape: BoxShape.circle,
-                                      boxShadow: isSelected
-                                          ? AppShadow.yellowGlow
-                                          : [],
-                                    ),
-                                    child: Icon(
-                                      cat.icon,
-                                      color: isSelected
-                                          ? AppColors.black
-                                          : AppColors.textSecondary,
-                                      size: 28,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    cat.label,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w900
-                                          : FontWeight.w600,
-                                      color: isSelected
-                                          ? AppColors.black
-                                          : AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // ==========================================
-              // 🎯 CARROUSEL PROMOTIONS
-              // ==========================================
-              if (_carouselPromotions.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 20),
-                    child: PromoCarousel(
-                      promotions: _carouselPromotions,
-                      onTap: (promo) {
-                        if (promo.storeId.isNotEmpty) {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => RestaurantDetailScreen(
-                                storeId: promo.storeId,
-                                storeName: promo.storeName,
-                              ),
                             ),
-                          );
-                        }
-                      },
                     ),
-                  ),
-                ),
-
-              // ==========================================
-              // 🎯 CONTENU (Liste des restaurants)
-              // ==========================================
-              if (_isLoading)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      color: AppColors.orangeDark,
-                    ),
-                  ),
-                )
-              else if (_error != null)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _ErrorView(message: _error!, onRetry: _loadAll),
-                )
-              else if (_stores.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: Text(l10n.noRestaurantsFound)),
-                )
-              else ...[
-                // Titre
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                    child: Row(
-                      children: [
-                        Text(
-                          l10n.popularRestaurants,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          l10n.restaurantResultCount(_stores.length),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textTertiary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                // Liste Verticale (Grandes Cartes)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
-                  sliver: SliverList.builder(
-                    itemCount: _stores.length,
-                    itemBuilder: (_, i) {
-                      final store = _stores[i];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 20),
-                        child: _ModernStoreCard(
-                          store: store,
-                          hasPromo: _storeIdsWithPromo.contains(store.id),
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => RestaurantDetailScreen(
-                                  storeId: store.id,
-                                  storeName: store.name,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
+                  ],
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
@@ -680,6 +736,140 @@ class _ModernStoreCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LandscapeStoreCard extends StatelessWidget {
+  final StoreModel store;
+  final bool hasPromo;
+  final VoidCallback onTap;
+
+  const _LandscapeStoreCard({
+    required this.store,
+    required this.hasPromo,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 82,
+              height: double.infinity,
+              child: store.image.isEmpty
+                  ? const ColoredBox(
+                      color: AppColors.surface,
+                      child: Icon(
+                        Icons.restaurant_rounded,
+                        color: AppColors.textTertiary,
+                      ),
+                    )
+                  : Image.network(
+                      store.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const ColoredBox(color: AppColors.surface),
+                    ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            store.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.star_rounded,
+                          size: 14,
+                          color: AppColors.orangeDark,
+                        ),
+                        Text(
+                          store.rating.toStringAsFixed(1),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.orangeDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      store.category,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const Spacer(),
+                    Row(
+                      children: [
+                        if (hasPromo) ...[
+                          Text(
+                            l10n.promo,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.orangeDark,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Text(
+                            store.isOpen == false ? l10n.closed : l10n.open,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: store.isOpen == false
+                                  ? AppColors.danger
+                                  : AppColors.success,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${store.deliveryTimeMin} min',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -4,8 +4,14 @@ import { Types } from 'mongoose';
 import { User } from '../models/User';
 import { Order, OrderStatus } from '../models/Order';
 import { Store } from '../models/Store';
-import { MenuItem } from '../models/MenuItem';
+import { MenuItem, type IOptionGroup } from '../models/MenuItem';
+import {
+  OnDemandDelivery,
+  OnDemandDeliveryStatus,
+} from '../models/OnDemandDelivery';
+import { DeliveryZone } from '../models/DeliveryZone';
 import type { AuthedRequest } from '../types/auth';
+import { normalizeMenuOptions } from '../utils/menuOptions';
 
 const STORE_TYPES = [
   'restaurant',
@@ -46,9 +52,14 @@ export const getAdminStats = async (
       totalStores,
       totalItems,
       totalOrders,
+      totalOnDemandDeliveries,
+      totalDeliveryZones,
       revenueAgg,
       todayAgg,
       monthlyAgg,
+      onDemandRevenueAgg,
+      onDemandTodayAgg,
+      onDemandMonthlyAgg,
     ] = await Promise.all([
       User.countDocuments(),
       User.countDocuments({ role: 'client' }),
@@ -57,6 +68,8 @@ export const getAdminStats = async (
       Store.countDocuments(),
       MenuItem.countDocuments(),
       Order.countDocuments(),
+      OnDemandDelivery.countDocuments(),
+      DeliveryZone.countDocuments(),
       Order.aggregate<{ _id: null; total: number }>([
         { $match: { status: OrderStatus.DELIVERED } },
         { $group: { _id: null, total: { $sum: '$total' } } },
@@ -91,6 +104,57 @@ export const getAdminStats = async (
           },
         },
       ]),
+      OnDemandDelivery.aggregate<{ _id: null; total: number }>([
+        { $match: { status: OnDemandDeliveryStatus.DELIVERED } },
+        {
+          $group: {
+            _id: null,
+            total: {
+              $sum: {
+                $ifNull: ['$finalPrice', { $ifNull: ['$deliveryPrice', 0] }],
+              },
+            },
+          },
+        },
+      ]),
+      OnDemandDelivery.aggregate<{ _id: null; count: number; revenue: number }>([
+        {
+          $match: {
+            status: OnDemandDeliveryStatus.DELIVERED,
+            updatedAt: { $gte: startOfDay },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            revenue: {
+              $sum: {
+                $ifNull: ['$finalPrice', { $ifNull: ['$deliveryPrice', 0] }],
+              },
+            },
+          },
+        },
+      ]),
+      OnDemandDelivery.aggregate<{ _id: null; count: number; revenue: number }>([
+        {
+          $match: {
+            status: OnDemandDeliveryStatus.DELIVERED,
+            updatedAt: { $gte: monthAgo },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            revenue: {
+              $sum: {
+                $ifNull: ['$finalPrice', { $ifNull: ['$deliveryPrice', 0] }],
+              },
+            },
+          },
+        },
+      ]),
     ]);
 
     res.json({
@@ -104,15 +168,38 @@ export const getAdminStats = async (
         },
         stores: totalStores,
         items: totalItems,
+        zones: totalDeliveryZones,
         orders: {
-          total: totalOrders,
-          today: todayAgg[0]?.count ?? 0,
-          month: monthlyAgg[0]?.count ?? 0,
+          total: totalOrders + totalOnDemandDeliveries,
+          today: (todayAgg[0]?.count ?? 0) + (onDemandTodayAgg[0]?.count ?? 0),
+          month:
+            (monthlyAgg[0]?.count ?? 0) +
+            (onDemandMonthlyAgg[0]?.count ?? 0),
+        },
+        onDemandDeliveries: {
+          total: totalOnDemandDeliveries,
+          today: onDemandTodayAgg[0]?.count ?? 0,
+          month: onDemandMonthlyAgg[0]?.count ?? 0,
         },
         revenue: {
-          total: Math.round((revenueAgg[0]?.total ?? 0) * 100) / 100,
-          today: Math.round((todayAgg[0]?.revenue ?? 0) * 100) / 100,
-          month: Math.round((monthlyAgg[0]?.revenue ?? 0) * 100) / 100,
+          total:
+            Math.round(
+              ((revenueAgg[0]?.total ?? 0) +
+                (onDemandRevenueAgg[0]?.total ?? 0)) *
+                100,
+            ) / 100,
+          today:
+            Math.round(
+              ((todayAgg[0]?.revenue ?? 0) +
+                (onDemandTodayAgg[0]?.revenue ?? 0)) *
+                100,
+            ) / 100,
+          month:
+            Math.round(
+              ((monthlyAgg[0]?.revenue ?? 0) +
+                (onDemandMonthlyAgg[0]?.revenue ?? 0)) *
+                100,
+            ) / 100,
         },
       },
     });
@@ -522,12 +609,7 @@ export const createItemAdmin = async (
       image?: string;
       category?: string;
       isAvailable?: boolean;
-      options?: Array<{
-        name: string;
-        required: boolean;
-        multiSelect: boolean;
-        choices: Array<{ name: string; price: number }>;
-      }>;
+      options?: unknown;
     };
 
     if (!storeId || !Types.ObjectId.isValid(storeId)) {
@@ -539,6 +621,18 @@ export const createItemAdmin = async (
       return;
     }
 
+    let normalizedOptions: IOptionGroup[];
+    try {
+      normalizedOptions = normalizeMenuOptions(options);
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message:
+          error instanceof Error ? error.message : 'Options invalides.',
+      });
+      return;
+    }
+
     const payload: any = {
       storeId: new Types.ObjectId(storeId),
       name: name.trim(),
@@ -547,7 +641,7 @@ export const createItemAdmin = async (
       image: image ?? '',
       category: (category ?? 'general').toLowerCase(),
       isAvailable: isAvailable ?? true,
-      options: Array.isArray(options) ? options : [],
+      options: normalizedOptions,
     };
 
     const item = await MenuItem.create(payload);
@@ -629,7 +723,14 @@ export const getAdminFinances = async (
       return;
     }
 
-    const [storeAggregates, courierAggregates] = await Promise.all([
+    const [
+      storeAggregates,
+      courierAggregates,
+      orderDeliveryFees,
+      onDemandDeliveryFees,
+      commissionAggregate,
+      courierAccounts,
+    ] = await Promise.all([
       Order.aggregate<StoreFinanceAggregate>([
         {
           $match: {
@@ -711,6 +812,39 @@ export const getAdminFinances = async (
         },
         { $sort: { courierName: 1 } },
       ]),
+      Order.aggregate<{ _id: null; total: number }>([
+        { $match: { status: OrderStatus.DELIVERED } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: { $ifNull: ['$deliveryFee', 0] } },
+          },
+        },
+      ]),
+      OnDemandDelivery.aggregate<{ _id: null; total: number }>([
+        { $match: { status: OnDemandDeliveryStatus.DELIVERED } },
+        {
+          $group: {
+            _id: null,
+            total: {
+              $sum: { $ifNull: ['$deliveryFee', { $ifNull: ['$deliveryPrice', 0] }] },
+            },
+          },
+        },
+      ]),
+      Order.aggregate<{ _id: null; total: number }>([
+        { $match: { status: OrderStatus.DELIVERED } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: { $ifNull: ['$commissionAmount', 0] } },
+          },
+        },
+      ]),
+      User.find({ role: 'courier' })
+        .select('name pendingEarnings totalPaidEarnings')
+        .sort({ name: 1 })
+        .lean(),
     ]);
 
     const stores = storeAggregates.map((row) => {
@@ -732,14 +866,202 @@ export const getAdminFinances = async (
       };
     });
 
-    const couriers = courierAggregates.map((row) => ({
-      courierId: row.courierId.toString(),
-      courierName: row.courierName,
-      orderCount: row.orderCount,
-      totalEarnings: roundCurrency(Number(row.totalEarnings) || 0),
-    }));
+    const legacyCourierTotals = new Map(
+      courierAggregates.map((row) => [row.courierId.toString(), row]),
+    );
+    const couriers = courierAccounts.map((courier) => {
+      const pendingEarnings = roundCurrency(
+        Number(courier.pendingEarnings) || 0,
+      );
+      const legacyTotals = legacyCourierTotals.get(courier._id.toString());
+      return {
+        _id: courier._id.toString(),
+        name: courier.name,
+        pendingEarnings,
+        totalPaidEarnings: roundCurrency(
+          Number(courier.totalPaidEarnings) || 0,
+        ),
+        courierId: courier._id.toString(),
+        courierName: courier.name,
+        orderCount: legacyTotals?.orderCount ?? 0,
+        totalEarnings: pendingEarnings,
+      };
+    });
 
-    res.json({ success: true, data: { stores, couriers } });
+    const totalDeliveryFeesCollected = roundCurrency(
+      Number(orderDeliveryFees[0]?.total ?? 0) +
+        Number(onDemandDeliveryFees[0]?.total ?? 0),
+    );
+    const totalCommissions = roundCurrency(
+      Number(commissionAggregate[0]?.total ?? 0),
+    );
+
+    res.json({
+      success: true,
+      data: {
+        totalDeliveryFeesCollected,
+        totalCommissions,
+        stores,
+        couriers,
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const updateRestaurantCommissionPercent = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const { commissionPercent } = req.body as {
+      commissionPercent?: unknown;
+    };
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+    if (
+      typeof commissionPercent !== 'number' ||
+      !Number.isFinite(commissionPercent) ||
+      commissionPercent < 0 ||
+      commissionPercent > 100
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'La commission doit être un nombre entre 0 % et 100 %.',
+      });
+      return;
+    }
+
+    const store = await Store.findOneAndUpdate(
+      { _id: id, type: 'restaurant' },
+      { $set: { commissionPercent } },
+      { new: true, runValidators: true },
+    ).select('_id name commissionPercent');
+    if (!store) {
+      res.status(404).json({
+        success: false,
+        message: 'Restaurant introuvable.',
+      });
+      return;
+    }
+
+    res.json({ success: true, data: store });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const payCourierPendingEarnings = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const { amount } = req.body as { amount?: unknown };
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+    if (
+      typeof amount !== 'number' ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'Le montant à payer doit être un nombre positif.',
+      });
+      return;
+    }
+
+    const roundedAmount = roundCurrency(amount);
+    if (roundedAmount <= 0) {
+      res.status(400).json({
+        success: false,
+        message: 'Le montant à payer doit être supérieur à 0,01 DT.',
+      });
+      return;
+    }
+    const courier = await User.findOneAndUpdate(
+      {
+        _id: id,
+        role: 'courier',
+        pendingEarnings: { $gte: roundedAmount },
+      },
+      {
+        $inc: {
+          pendingEarnings: -roundedAmount,
+          totalPaidEarnings: roundedAmount,
+        },
+      },
+      { new: true, runValidators: true },
+    ).select('name pendingEarnings totalPaidEarnings');
+    if (!courier) {
+      const exists = await User.exists({ _id: id, role: 'courier' });
+      res.status(exists ? 409 : 404).json({
+        success: false,
+        message: exists
+          ? 'Le montant dépasse les gains à recevoir.'
+          : 'Livreur introuvable.',
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: {
+        courier,
+        amount: roundedAmount,
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const resetCourierPendingEarnings = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+    const courier = await User.findOneAndUpdate(
+      { _id: id, role: 'courier' },
+      { $set: { pendingEarnings: 0 } },
+      { new: true, runValidators: true },
+    ).select('name pendingEarnings totalPaidEarnings');
+    if (!courier) {
+      res.status(404).json({ success: false, message: 'Livreur introuvable.' });
+      return;
+    }
+
+    res.json({ success: true, data: courier });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     res.status(500).json({ success: false, message });

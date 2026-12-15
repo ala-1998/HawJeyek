@@ -1,9 +1,10 @@
 import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 
-import { MenuItem } from '../models/MenuItem';
+import { MenuItem, type IOptionGroup } from '../models/MenuItem';
 import { Store } from '../models/Store';
 import type { AuthedRequest } from '../types/auth';
+import { normalizeMenuOptions } from '../utils/menuOptions';
 
 // ---------- Helper : vérifie que le merchant possède le store ----------
 
@@ -77,12 +78,7 @@ interface CreateMenuItemBody {
   image?: string;
   category: string;
   isAvailable?: boolean;
-  options?: Array<{
-    name: string;
-    required: boolean;
-    multiSelect: boolean;
-    choices: Array<{ name: string; price: number }>;
-  }>;
+  options?: unknown;
 }
 
 export const createMenuItem = async (
@@ -133,6 +129,18 @@ export const createMenuItem = async (
       return;
     }
 
+    let normalizedOptions: IOptionGroup[];
+    try {
+      normalizedOptions = normalizeMenuOptions(options);
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message:
+          error instanceof Error ? error.message : 'Options invalides.',
+      });
+      return;
+    }
+
     const item = await MenuItem.create({
       storeId: new Types.ObjectId(storeId),
       name: name.trim(),
@@ -141,7 +149,7 @@ export const createMenuItem = async (
       image: image?.trim() ?? '',
       category: (category?.trim() || 'general').toLowerCase(),
       isAvailable: isAvailable ?? true,
-      options: Array.isArray(options) ? options : [],
+      options: normalizedOptions,
     });
 
     res.status(201).json({ success: true, data: item });
@@ -218,7 +226,18 @@ export const updateMenuItem = async (
       item.category = (category.trim() || 'general').toLowerCase();
     }
     if (isAvailable !== undefined) item.isAvailable = isAvailable;
-    if (Array.isArray(options)) item.options = options as never;
+    if (options !== undefined) {
+      try {
+        item.options = normalizeMenuOptions(options, item.options);
+      } catch (error) {
+        res.status(400).json({
+          success: false,
+          message:
+            error instanceof Error ? error.message : 'Options invalides.',
+        });
+        return;
+      }
+    }
 
     await item.save();
 

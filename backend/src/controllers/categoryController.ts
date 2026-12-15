@@ -2,8 +2,9 @@ import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 
 import { Store } from '../models/Store';
-import { MenuItem } from '../models/MenuItem';
+import { MenuItem, type IOptionGroup } from '../models/MenuItem';
 import type { AuthedRequest } from '../types/auth';
+import { normalizeMenuOptions } from '../utils/menuOptions';
 
 // Configuration des 5 dépôts fixes
 const DEPOT_CONFIG = {
@@ -162,12 +163,13 @@ export const addItemToCategory = async (
       return;
     }
 
-    const { name, description, price, image, isAvailable } = req.body as {
+    const { name, description, price, image, isAvailable, options } = req.body as {
       name?: string;
       description?: string;
       price?: number;
       image?: string;
       isAvailable?: boolean;
+      options?: unknown;
     };
 
     if (!name?.trim()) {
@@ -181,6 +183,18 @@ export const addItemToCategory = async (
       return;
     }
 
+    let normalizedOptions: IOptionGroup[];
+    try {
+      normalizedOptions = normalizeMenuOptions(options);
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message:
+          error instanceof Error ? error.message : 'Options invalides.',
+      });
+      return;
+    }
+
     const depot = await ensureDepot(type);
 
     const item = await MenuItem.create({
@@ -191,7 +205,7 @@ export const addItemToCategory = async (
       image: image ?? '',
       category: type,
       isAvailable: isAvailable ?? true,
-      options: [],
+      options: normalizedOptions,
     });
 
     res.status(201).json({ success: true, data: item });
@@ -231,6 +245,7 @@ export const updateCategoryItem = async (
       price?: number;
       image?: string;
       isAvailable?: boolean;
+      options?: unknown;
     };
 
     if (body.name !== undefined) item.name = body.name.trim();
@@ -246,6 +261,18 @@ export const updateCategoryItem = async (
     if (body.image !== undefined) item.image = body.image;
     if (body.isAvailable !== undefined) {
       item.isAvailable = body.isAvailable;
+    }
+    if (body.options !== undefined) {
+      try {
+        item.options = normalizeMenuOptions(body.options, item.options);
+      } catch (error) {
+        res.status(400).json({
+          success: false,
+          message:
+            error instanceof Error ? error.message : 'Options invalides.',
+        });
+        return;
+      }
     }
 
     await item.save();

@@ -10,6 +10,7 @@ import {
   listMyDeliveries,
   listMyOffers,
   listOffers,
+  rateOnDemandDelivery,
   rejectOffer,
   updateDeliveryStatus,
   withdrawOffer,
@@ -22,6 +23,7 @@ router.use(authenticate);
 
 router.post('/', authorize('client'), createOnDemandDelivery);
 router.get('/mine', authorize('client'), listMyDeliveries);
+router.post('/:id/rating', authorize('client'), rateOnDemandDelivery);
 router.get('/my-offers', authorize('courier'), listMyOffers);
 router.get('/available', authorize('courier'), listAvailableForCourier);
 router.get('/assignments', authorize('courier'), listCourierAssignments);

@@ -15,15 +15,14 @@ export const uploadImage = async (
       return;
     }
 
-    // multer place le fichier dans req.file
-    const file = (req as unknown as { file?: Express.Multer.File }).file;
+    const file = req.file;
     if (!file) {
       res.status(400).json({ success: false, message: 'Aucun fichier fourni.' });
       return;
     }
 
     // Upload vers Cloudinary
-    const result = await new Promise<{ secure_url: string; public_id: string }>(
+    const result = await new Promise<{ secure_url: string }>(
       (resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
           {
@@ -36,11 +35,11 @@ export const uploadImage = async (
             ],
           },
           (error, result) => {
-            if (error || !result) return reject(error);
-            resolve({
-              secure_url: result.secure_url,
-              public_id: result.public_id,
-            });
+            if (error) return reject(error);
+            if (!result) {
+              return reject(new Error('Cloudinary n’a pas retourné de résultat.'));
+            }
+            resolve({ secure_url: result.secure_url });
           },
         );
 
@@ -48,13 +47,7 @@ export const uploadImage = async (
       },
     );
 
-    res.status(200).json({
-      success: true,
-      data: {
-        url: result.secure_url,
-        publicId: result.public_id,
-      },
-    });
+    res.status(200).json({ url: result.secure_url });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     res.status(500).json({ success: false, message });

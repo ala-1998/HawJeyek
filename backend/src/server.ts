@@ -5,18 +5,21 @@ import cors from 'cors';
 import express from 'express';
 import type { Server } from 'socket.io';
 
-import { assertOriginsConfiguration, getAllowedOrigins } from './config/origins';
+import { assertOriginsConfiguration, isAllowedOrigin } from './config/origins';
 import { connectDb } from './config/db';
 import authRoutes from './routes/authRoutes';
 import courierRoutes from './routes/courierRoutes';   // ✅ AJOUTÉ
 import orderRoutes from './routes/orderRoutes';
 import onDemandDeliveryRoutes from './routes/onDemandDeliveryRoutes';
+import onDemandPricingRoutes from './routes/onDemandPricingRoutes';
+import locationRoutes from './routes/locationRoutes';
 import menuRoutes from './routes/menuRoutes';
 import storeRoutes from './routes/storeRoutes';
 import reviewRoutes from './routes/reviewRoutes';
 import merchantRoutes from './routes/merchantRoutes';
 import { initSocketServer } from './sockets/socketHandler';
 import notificationRoutes from './routes/notificationRoutes';
+import userRoutes from './routes/userRoutes';
 import { initFirebase } from './config/firebase';
 import { startReadyNotifier } from './services/readyNotifierService';
 import adminRoutes from './routes/adminRoutes';
@@ -42,14 +45,12 @@ declare global {
 const PORT = Number(process.env.PORT) || 5000;
 const MONGO_URI =
   process.env.MONGO_URI ?? 'mongodb://localhost:27017/haw_jeyek';
-const allowedOrigins = getAllowedOrigins();
-
 // ---------- Express ----------
 const app = express();
 
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
     credentials: true,
   }),
 );
@@ -65,6 +66,8 @@ app.use('/api/merchant', merchantRoutes);
 
 app.use('/api/orders', orderRoutes);
 app.use('/api/on-demand-deliveries', onDemandDeliveryRoutes);
+app.use('/api/on-demand', onDemandPricingRoutes);
+app.use('/api/location', locationRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/admin/promotions', adminPromotionRoutes);
 app.use('/api/admin', adminRoutes);
@@ -76,6 +79,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/courier', courierRoutes);   
 app.use('/api/notifications', notificationRoutes);   // ✅ AJOUTÉ
+app.use('/api/users', userRoutes);
 
 
 // ---------- Serveur HTTP unique (Express + Socket.io) ----------

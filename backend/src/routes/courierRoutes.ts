@@ -5,7 +5,8 @@ import {
   getActiveOrder,
   releaseCurrentOrder,
   getPendingOffers,
-  getCourierHistory
+  getCourierHistory,
+  getCourierEarnings,
 } from '../controllers/courierController';
 import { listAvailableOrders } from '../controllers/orderController';
 import { authenticate, authorize } from '../middlewares/authMiddleware';
@@ -21,6 +22,7 @@ router.post('/release-order', releaseCurrentOrder);
 router.get('/pending-offers', getPendingOffers);   
 router.get('/available-orders', listAvailableOrders);
 router.get('/history', getCourierHistory);
+router.get('/earnings', getCourierEarnings);
 
 
 

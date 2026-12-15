@@ -64,6 +64,8 @@ export interface IOrder extends Document {
   discountAmount: number;
   subtotal: number;
   deliveryFee: number;
+  commissionAmount: number;
+  commissionPercentApplied: number;
   total: number;
   etaMinutes: number;
   prepTimeMinutes?: number;
@@ -166,6 +168,8 @@ const OrderSchema = new Schema<IOrder>(
     discountAmount: { type: Number, default: 0, min: 0 },
     subtotal: { type: Number, required: true, min: 0 },
     deliveryFee: { type: Number, required: true, min: 0 },
+    commissionAmount: { type: Number, default: 0, min: 0 },
+    commissionPercentApplied: { type: Number, min: 0, max: 100, default: 0 },
     total: { type: Number, required: true, min: 0 },
     etaMinutes: { type: Number, default: 30, min: 1 },
     prepTimeMinutes: { type: Number, default: null, min: 0 },

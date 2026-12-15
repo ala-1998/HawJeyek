@@ -13,14 +13,20 @@ import {
 import { Order, OrderStatus } from '../models/Order';
 import { User } from '../models/User';
 import {
+  estimateDeliveryPrice,
+  type GeoCoordinates,
+} from '../services/deliveryPricingService';
+import {
   emitOnDemandCancelled,
   emitOnDemandOfferAccepted,
   emitOnDemandOfferReceived,
   emitOnDemandOfferRejected,
   emitOnDemandOfferWithdrawn,
+  emitOnDemandRemoved,
   emitOnDemandStatusChanged,
   emitToUsers,
   emitToCouriers,
+  getUserSockets,
 } from '../sockets/socketHandler';
 import { sendToUser, sendToUsers } from '../services/notificationService';
 
@@ -93,6 +99,24 @@ function parseAddress(value: unknown): IOnDemandAddress | null {
   };
 }
 
+function parseCoordinates(value: unknown): GeoCoordinates | null {
+  if (!isRecord(value)) return null;
+  const { lat, lng } = value;
+  if (
+    typeof lat !== 'number' ||
+    !Number.isFinite(lat) ||
+    lat < -90 ||
+    lat > 90 ||
+    typeof lng !== 'number' ||
+    !Number.isFinite(lng) ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return null;
+  }
+  return { lat, lng };
+}
+
 function distanceKm(
   lat1: number,
   lng1: number,
@@ -109,6 +133,25 @@ function distanceKm(
       Math.sin(dLng / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
+export const estimateOnDemandDeliveryPrice = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    currentUser(req);
+    const pickup = parseCoordinates(req.body.pickup);
+    const dropoff = parseCoordinates(req.body.dropoff);
+    if (!pickup || !dropoff) {
+      throw new HttpError('Coordonnées de livraison invalides.', 400);
+    }
+
+    const estimate = await estimateDeliveryPrice(pickup, dropoff);
+    res.json({ success: true, data: estimate });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
 
 function requireObjectId(value: string | undefined, label = 'ID'): Types.ObjectId {
   if (!value || !Types.ObjectId.isValid(value)) {
@@ -209,6 +252,16 @@ export const createOnDemandDelivery = async (
         : undefined;
 
     const customerId = requireObjectId(user.id, 'Client ID');
+    const pricing = await estimateDeliveryPrice(
+      { lat: pickup.lat, lng: pickup.lng },
+      { lat: dropoff.lat, lng: dropoff.lng },
+    );
+    if (pricing.isOverLimit || pricing.price === null) {
+      throw new HttpError(
+        pricing.message ?? 'Livraison hors zone.',
+        422,
+      );
+    }
     const distance = distanceKm(
       pickup.lat,
       pickup.lng,
@@ -226,6 +279,10 @@ export const createOnDemandDelivery = async (
         : {}),
       ...(deliverySize ? { size: deliverySize } : {}),
       status: OnDemandDeliveryStatus.PENDING,
+      deliveryFee: pricing.price,
+      deliveryPrice: pricing.price,
+      deliveryZoneName: pricing.zoneName ?? undefined,
+      pricingDistanceKm: pricing.distanceKm,
       distanceKm: Math.round(distance * 100) / 100,
       etaMinutes: Math.max(5, Math.round((distance / 25) * 60)),
       statusHistory: [
@@ -247,18 +304,34 @@ export const createOnDemandDelivery = async (
       pickupAddress: delivery.pickupAddress,
       dropoffAddress: delivery.dropoffAddress,
       distanceKm: delivery.distanceKm,
+      deliveryPrice: delivery.deliveryPrice,
+      deliveryZoneName: delivery.deliveryZoneName,
+      pricingDistanceKm: delivery.pricingDistanceKm,
       size: delivery.size,
       status: delivery.status,
     };
     const courierIds = await emitToCouriers(io, 'onDemand:new', data);
-    await sendToUsers(courierIds, {
-      title: 'Nouvelle demande de livraison à proximité',
-      body: `${delivery.description.slice(0, 120)} — ${delivery.reference}`,
-      data: {
-        ...notificationData(delivery.id, delivery.reference, delivery.status),
-        click_action: 'FLUTTER_NOTIFICATION_CLICK',
-      },
-    });
+    const userSockets = getUserSockets();
+    const disconnectedCourierIds = courierIds.filter(
+      (courierId) => !userSockets.get(courierId)?.size,
+    );
+    if (disconnectedCourierIds.length > 0) {
+      try {
+        await sendToUsers(disconnectedCourierIds, {
+          title: 'Nouvelle demande de livraison',
+          body: `${delivery.description.slice(0, 120)} — collecte : ${delivery.pickupAddress.address.slice(0, 80)}`,
+          data: {
+            ...notificationData(delivery.id, delivery.reference, delivery.status),
+            click_action: 'FLUTTER_NOTIFICATION_CLICK',
+          },
+        });
+      } catch (error) {
+        console.error(
+          "Échec de l'envoi FCM pour la demande de livraison on-demand :",
+          error,
+        );
+      }
+    }
 
     res.status(201).json({ success: true, data: { delivery } });
   } catch (error) {
@@ -301,6 +374,8 @@ export const listAvailableForCourier = async (
             OnDemandDeliveryStatus.OFFER_RECEIVED,
           ],
         },
+        courierId: null,
+        acceptedOfferId: null,
       })
         .sort({ createdAt: 1 })
         .limit(100)
@@ -308,9 +383,23 @@ export const listAvailableForCourier = async (
       DeliveryOffer.find({ courierId }).select('deliveryId').lean(),
       User.findById(courierId).select('location').lean(),
     ]);
+    const acceptedDeliveryIds = new Set(
+      (
+        deliveries.length > 0
+          ? await DeliveryOffer.distinct('deliveryId', {
+              deliveryId: { $in: deliveries.map((delivery) => delivery._id) },
+              status: 'accepted',
+            })
+          : []
+      ).map((id) => id.toString()),
+    );
     const alreadyOffered = new Set(offers.map((offer) => offer.deliveryId.toString()));
     const available = deliveries
-      .filter((delivery) => !alreadyOffered.has(delivery._id.toString()))
+      .filter(
+        (delivery) =>
+          !alreadyOffered.has(delivery._id.toString()) &&
+          !acceptedDeliveryIds.has(delivery._id.toString()),
+      )
       .map((delivery) => {
         const coordinates = courier?.location?.coordinates;
         const courierDistance =
@@ -325,6 +414,81 @@ export const listAvailableForCourier = async (
         return { ...delivery, courierDistanceKm: courierDistance };
       });
     res.json({ success: true, data: available });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+export const rateOnDemandDelivery = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = currentUser(req);
+    if (user.role !== 'client') {
+      throw new HttpError('Seul le client peut noter cette livraison.', 403);
+    }
+
+    const deliveryId = requireObjectId(req.params.id, 'Demande ID');
+    const { score, comment } = req.body as {
+      score?: unknown;
+      comment?: unknown;
+    };
+    if (
+      typeof score !== 'number' ||
+      !Number.isInteger(score) ||
+      score < 1 ||
+      score > 5
+    ) {
+      throw new HttpError('La note doit être un nombre entier de 1 à 5.', 400);
+    }
+    if (
+      comment !== undefined &&
+      (typeof comment !== 'string' || comment.trim().length > 1000)
+    ) {
+      throw new HttpError('Le commentaire ne peut pas dépasser 1000 caractères.', 400);
+    }
+
+    const customerId = requireObjectId(user.id, 'Client ID');
+    const delivery = await OnDemandDelivery.findOne({
+      _id: deliveryId,
+      customerId,
+    });
+    if (!delivery) throw new HttpError('Demande introuvable.', 404);
+    if (delivery.status !== OnDemandDeliveryStatus.DELIVERED) {
+      throw new HttpError('Vous pourrez noter après la livraison.', 409);
+    }
+    if (delivery.rating) {
+      throw new HttpError('Cette livraison a déjà été notée.', 409);
+    }
+
+    const ratedAt = new Date();
+    const updatedDelivery = await OnDemandDelivery.findOneAndUpdate(
+      {
+        _id: deliveryId,
+        customerId,
+        status: OnDemandDeliveryStatus.DELIVERED,
+        rating: null,
+      },
+      {
+        $set: {
+          rating: {
+            score,
+            comment: typeof comment === 'string' ? comment.trim() : '',
+            ratedAt,
+          },
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!updatedDelivery) {
+      throw new HttpError('Cette livraison a déjà été notée.', 409);
+    }
+
+    res.status(201).json({
+      success: true,
+      data: { rating: updatedDelivery.rating },
+    });
   } catch (error) {
     sendError(res, error);
   }
@@ -392,6 +556,7 @@ export const listCourierAssignments = async (
     const user = currentUser(req);
     const deliveries = await OnDemandDelivery.find({
       courierId: requireObjectId(user.id),
+      status: { $in: activeDeliveryStatuses },
     })
       .populate('customerId', 'name phone')
       .sort({ updatedAt: -1 })
@@ -575,61 +740,24 @@ export const acceptOffer = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const session = await mongoose.startSession();
   try {
     const user = currentUser(req);
     const deliveryId = requireObjectId(req.params.id, 'Demande ID');
     const offerId = requireObjectId(req.params.offerId, 'Offre ID');
     const customerId = requireObjectId(user.id);
-    let deliveryIdString = deliveryId.toString();
-    let reference = '';
-    let courierIdString = '';
-    let otherCourierIds: string[] = [];
-    let acceptedAmount = 0;
-    await session.withTransaction(async () => {
-      const delivery = await OnDemandDelivery.findOne({
-        _id: deliveryId,
-        customerId,
-        status: {
-          $in: [
-            OnDemandDeliveryStatus.PENDING,
-            OnDemandDeliveryStatus.OFFER_RECEIVED,
-          ],
-        },
-      }).session(session);
-      if (!delivery) {
-        throw new HttpError('Demande introuvable ou déjà traitée.', 409);
-      }
-      const offer = await DeliveryOffer.findOne({
-        _id: offerId,
-        deliveryId,
-        status: 'pending',
-      }).session(session);
-      if (!offer) throw new HttpError('Offre introuvable ou expirée.', 404);
-      const courierId = offer.courierId;
-      const [courier, activeOrder, activeDelivery] = await Promise.all([
-        User.findOne({
-          _id: courierId,
-          role: 'courier',
-          isAvailable: true,
-          currentOrderId: null,
-        }).session(session),
-        Order.exists({
-          courierId,
-          status: { $in: activeOrderStatuses },
-        }).session(session),
-        OnDemandDelivery.exists({
-          courierId,
-          status: { $in: activeDeliveryStatuses },
-        }).session(session),
-      ]);
-      if (!courier || activeOrder || activeDelivery) {
-        throw new HttpError('Ce livreur n’est plus disponible.', 409);
-      }
+    type AcceptanceResult = {
+      deliveryId: string;
+      reference: string;
+      courierId: string;
+      otherCourierIds: string[];
+      acceptedAmount: number;
+    };
+    let result: AcceptanceResult | undefined;
+    const session = await mongoose.startSession();
 
-      const now = new Date();
-      const accepted = await OnDemandDelivery.findOneAndUpdate(
-        {
+    try {
+      result = await session.withTransaction(async (): Promise<AcceptanceResult> => {
+        const delivery = await OnDemandDelivery.findOne({
           _id: deliveryId,
           customerId,
           status: {
@@ -638,94 +766,181 @@ export const acceptOffer = async (
               OnDemandDeliveryStatus.OFFER_RECEIVED,
             ],
           },
-        },
-        {
-          $set: {
-            status: OnDemandDeliveryStatus.ACCEPTED,
-            courierId,
-            acceptedOfferId: offer._id,
-            finalPrice: offer.amount,
-            confirmationCode: String(randomInt(0, 10000)).padStart(4, '0'),
-          },
-          $push: {
-            statusHistory: {
-              status: OnDemandDeliveryStatus.ACCEPTED,
-              at: now,
-              actorRole: 'client',
-              actorId: customerId,
-              note: 'Offre acceptée',
-            },
-          },
-        },
-        { new: true, session },
-      );
-      if (!accepted) throw new HttpError('Demande déjà attribuée.', 409);
+        }).session(session);
+        if (!delivery) {
+          throw new HttpError('Demande introuvable ou déjà traitée.', 409);
+        }
 
-      const reservedCourier = await User.updateOne(
-        {
+        const offer = await DeliveryOffer.findOne({
+          _id: offerId,
+          deliveryId,
+          status: 'pending',
+        }).session(session);
+        if (!offer) throw new HttpError('Offre introuvable ou expirée.', 404);
+
+        const courierId = offer.courierId;
+        const courier = await User.findOne({
           _id: courierId,
+          role: 'courier',
           isAvailable: true,
           currentOrderId: null,
-        },
-        { $set: { isAvailable: false, currentOrderId: deliveryId } },
-        { session },
-      );
-      if (reservedCourier.modifiedCount !== 1) {
-        throw new HttpError('Ce livreur n’est plus disponible.', 409);
-      }
+        })
+          .select('_id')
+          .session(session);
+        const activeOrder = await Order.exists({
+          courierId,
+          status: { $in: activeOrderStatuses },
+        }).session(session);
+        const activeDelivery = await OnDemandDelivery.exists({
+          courierId,
+          status: { $in: activeDeliveryStatuses },
+        }).session(session);
+        if (!courier || activeOrder || activeDelivery) {
+          throw new HttpError('Ce livreur n’est plus disponible.', 409);
+        }
 
-      await DeliveryOffer.updateOne(
-        { _id: offer._id, status: 'pending' },
-        { $set: { status: 'accepted' } },
-        { session },
-      );
-      const rejected = await DeliveryOffer.distinct('courierId', {
-        deliveryId,
-        _id: { $ne: offer._id },
-        status: 'pending',
-      }).session(session);
-      await DeliveryOffer.updateMany(
-        { deliveryId, _id: { $ne: offer._id }, status: 'pending' },
-        { $set: { status: 'rejected' } },
-        { session },
-      );
+        const claimedOffer = await DeliveryOffer.findOneAndUpdate(
+          { _id: offerId, deliveryId, status: 'pending' },
+          { $set: { status: 'accepted' } },
+          { new: true, session },
+        );
+        if (!claimedOffer) {
+          throw new HttpError('Offre introuvable ou expirée.', 404);
+        }
 
-      deliveryIdString = accepted.id;
-      reference = accepted.reference;
-      courierIdString = courierId.toString();
-      otherCourierIds = rejected.map((id) => id.toString());
-      acceptedAmount = offer.amount;
-    });
+        const reservedCourier = await User.findOneAndUpdate(
+          {
+            _id: courierId,
+            role: 'courier',
+            isAvailable: true,
+            currentOrderId: null,
+          },
+          { $set: { isAvailable: false, currentOrderId: deliveryId } },
+          { new: true, session },
+        );
+        if (!reservedCourier) {
+          throw new HttpError('Ce livreur n’est plus disponible.', 409);
+        }
+
+        const accepted = await OnDemandDelivery.findOneAndUpdate(
+          {
+            _id: deliveryId,
+            customerId,
+            status: {
+              $in: [
+                OnDemandDeliveryStatus.PENDING,
+                OnDemandDeliveryStatus.OFFER_RECEIVED,
+              ],
+            },
+          },
+          {
+            $set: {
+              status: OnDemandDeliveryStatus.ACCEPTED,
+              courierId,
+              acceptedOfferId: offer._id,
+              finalPrice: offer.amount,
+              confirmationCode: String(randomInt(0, 10000)).padStart(4, '0'),
+            },
+            $push: {
+              statusHistory: {
+                status: OnDemandDeliveryStatus.ACCEPTED,
+                at: new Date(),
+                actorRole: 'client',
+                actorId: customerId,
+                note: 'Offre acceptée',
+              },
+            },
+          },
+          { new: true, session },
+        );
+        if (!accepted) throw new HttpError('Demande déjà attribuée.', 409);
+
+        const rejectedOffers = await DeliveryOffer.find(
+          {
+            deliveryId,
+            _id: { $ne: offer._id },
+            status: { $ne: 'rejected' },
+          },
+          'courierId',
+        )
+          .session(session)
+          .lean();
+        const otherCourierIds = [
+          ...new Set(rejectedOffers.map((other) => other.courierId.toString())),
+        ];
+        await DeliveryOffer.updateMany(
+          {
+            deliveryId,
+            _id: { $ne: offer._id },
+            status: { $ne: 'rejected' },
+          },
+          { $set: { status: 'rejected' } },
+          { session },
+        );
+
+        return {
+          deliveryId: accepted.id,
+          reference: accepted.reference,
+          courierId: courierId.toString(),
+          otherCourierIds,
+          acceptedAmount: offer.amount,
+        };
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    if (!result) {
+      throw new HttpError('La transaction d’acceptation n’a pas abouti.', 500);
+    }
 
     const io = req.app.get('io');
     const data = notificationData(
-      deliveryIdString,
-      reference,
+      result.deliveryId,
+      result.reference,
       OnDemandDeliveryStatus.ACCEPTED,
     );
-    emitOnDemandOfferAccepted(io, courierIdString, {
+    emitOnDemandRemoved(io, {
+      deliveryId: result.deliveryId,
+      reference: result.reference,
+      status: OnDemandDeliveryStatus.ACCEPTED,
+      courierId: result.courierId,
+    });
+    emitOnDemandOfferAccepted(io, result.courierId, {
       ...data,
-      amount: acceptedAmount.toString(),
+      amount: result.acceptedAmount.toString(),
+      courierId: result.courierId,
     });
-    await sendToUser(courierIdString, {
-      title: 'Le client a accepté votre offre',
-      body: `Votre offre de ${acceptedAmount.toFixed(2)} DT a été acceptée.`,
-      data: { ...data, click_action: 'FLUTTER_NOTIFICATION_CLICK' },
-    });
-    emitOnDemandOfferRejected(io, otherCourierIds, data);
-    await sendToUsers(otherCourierIds, {
-      title: 'Offre non retenue',
-      body: `Une autre offre a été choisie pour ${reference}.`,
-      data: { ...data, click_action: 'FLUTTER_NOTIFICATION_CLICK' },
-    });
+    emitOnDemandOfferRejected(io, result.otherCourierIds, data);
+    const pushResults = await Promise.allSettled([
+      sendToUser(result.courierId, {
+        title: 'Le client a accepté votre offre',
+        body: `Votre offre de ${result.acceptedAmount.toFixed(2)} DT a été acceptée.`,
+        data: { ...data, click_action: 'FLUTTER_NOTIFICATION_CLICK' },
+      }),
+      sendToUsers(result.otherCourierIds, {
+        title: 'Offre non retenue',
+        body: `Une autre offre a été choisie pour ${result.reference}.`,
+        data: { ...data, click_action: 'FLUTTER_NOTIFICATION_CLICK' },
+      }),
+    ]);
+    for (const pushResult of pushResults) {
+      if (pushResult.status === 'rejected') {
+        console.error(
+          'Échec de l’envoi des notifications après acceptation.',
+          pushResult.reason,
+        );
+      }
+    }
     res.json({
       success: true,
-      data: { deliveryId: deliveryIdString, status: OnDemandDeliveryStatus.ACCEPTED },
+      data: {
+        deliveryId: result.deliveryId,
+        status: OnDemandDeliveryStatus.ACCEPTED,
+      },
     });
   } catch (error) {
     sendError(res, error);
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -776,7 +991,6 @@ export const withdrawOffer = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const session = await mongoose.startSession();
   try {
     const user = currentUser(req);
     if (user.role !== 'courier') {
@@ -786,58 +1000,77 @@ export const withdrawOffer = async (
     const deliveryId = requireObjectId(req.params.id, 'Demande ID');
     const offerId = requireObjectId(req.params.offerId, 'Offre ID');
     const courierId = requireObjectId(user.id, 'Livreur ID');
-    let customerId = '';
-    let reference = '';
-    let deliveryStatus = OnDemandDeliveryStatus.OFFER_RECEIVED;
+    type WithdrawalResult = {
+      deliveryId: string;
+      customerId: string;
+      reference: string;
+      status: OnDemandDeliveryStatus;
+    };
+    let result: WithdrawalResult | undefined;
+    const session = await mongoose.startSession();
 
-    await session.withTransaction(async () => {
-      const offer = await DeliveryOffer.findOne({
-        _id: offerId,
-        deliveryId,
-        courierId,
-      }).session(session);
-      if (!offer) throw new HttpError('Offre introuvable.', 404);
-      if (offer.status !== 'pending') {
-        throw new HttpError('Cette offre ne peut plus être retirée.', 400);
-      }
-
-      const delivery = await OnDemandDelivery.findById(deliveryId).session(
-        session,
-      );
-      if (!delivery) throw new HttpError('Demande introuvable.', 404);
-
-      const deletion = await DeliveryOffer.deleteOne({
-        _id: offerId,
-        deliveryId,
-        courierId,
-        status: 'pending',
-      }).session(session);
-      if (deletion.deletedCount !== 1) {
-        throw new HttpError('L’offre a changé, réessayez.', 409);
-      }
-
-      const remainingOffers = await DeliveryOffer.countDocuments({
-        deliveryId,
-      }).session(session);
-      let updatedStatus = delivery.status;
-      if (
-        remainingOffers === 0 &&
-        delivery.status === OnDemandDeliveryStatus.OFFER_RECEIVED
-      ) {
-        const updatedDelivery = await OnDemandDelivery.findOneAndUpdate(
-          {
-            _id: deliveryId,
-            status: OnDemandDeliveryStatus.OFFER_RECEIVED,
+    try {
+      result = await session.withTransaction(async (): Promise<WithdrawalResult> => {
+        const delivery = await OnDemandDelivery.findOne({
+          _id: deliveryId,
+          status: {
+            $in: [
+              OnDemandDeliveryStatus.PENDING,
+              OnDemandDeliveryStatus.OFFER_RECEIVED,
+            ],
           },
+        }).session(session);
+        if (!delivery) {
+          throw new HttpError('Demande introuvable ou déjà traitée.', 409);
+        }
+
+        const offer = await DeliveryOffer.findOne({
+          _id: offerId,
+          deliveryId,
+          courierId,
+        }).session(session);
+        if (!offer) throw new HttpError('Offre introuvable.', 404);
+        if (offer.status !== 'pending') {
+          throw new HttpError('Cette offre ne peut plus être retirée.', 400);
+        }
+
+        const deletion = await DeliveryOffer.deleteOne(
           {
-            $set: { status: OnDemandDeliveryStatus.PENDING },
+            _id: offerId,
+            deliveryId,
+            courierId,
+            status: 'pending',
+          },
+          { session },
+        );
+        if (deletion.deletedCount !== 1) {
+          throw new HttpError('L’offre a changé, réessayez.', 409);
+        }
+
+        const remainingOffers = await DeliveryOffer.countDocuments({
+          deliveryId,
+          status: 'pending',
+        }).session(session);
+        const updatedStatus =
+          remainingOffers === 0 &&
+          delivery.status === OnDemandDeliveryStatus.OFFER_RECEIVED
+            ? OnDemandDeliveryStatus.PENDING
+            : delivery.status;
+        const updatedDelivery = await OnDemandDelivery.findOneAndUpdate(
+          { _id: deliveryId, status: delivery.status },
+          {
+            $set: { status: updatedStatus },
             $push: {
               statusHistory: {
-                status: OnDemandDeliveryStatus.PENDING,
+                status: updatedStatus,
                 at: new Date(),
                 actorRole: 'courier',
                 actorId: courierId,
-                note: 'La dernière offre a été retirée',
+                note:
+                  updatedStatus === OnDemandDeliveryStatus.PENDING &&
+                  delivery.status === OnDemandDeliveryStatus.OFFER_RECEIVED
+                    ? 'La dernière offre a été retirée'
+                    : 'Une offre a été retirée',
               },
             },
           },
@@ -846,35 +1079,43 @@ export const withdrawOffer = async (
         if (!updatedDelivery) {
           throw new HttpError('La demande a changé, réessayez.', 409);
         }
-        updatedStatus = updatedDelivery.status;
-      }
 
-      customerId = delivery.customerId.toString();
-      reference = delivery.reference;
-      deliveryStatus = updatedStatus;
-    });
+        return {
+          deliveryId: delivery.id,
+          customerId: delivery.customerId.toString(),
+          reference: delivery.reference,
+          status: updatedStatus,
+        };
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    if (!result) {
+      throw new HttpError('La transaction de retrait n’a pas abouti.', 500);
+    }
 
     const io = req.app.get('io') as Server;
-    await notifyUser(
-      io,
-      customerId,
-      'onDemand:offerWithdrawn',
-      'Offre retirée',
-      `Un livreur a retiré son offre pour ${reference}.`,
-      {
-        ...notificationData(
-          req.params.id,
-          reference,
-          deliveryStatus,
-        ),
-        offerId: req.params.offerId,
-      },
-    );
+    const data = {
+      ...notificationData(result.deliveryId, result.reference, result.status),
+      offerId: offerId.toString(),
+    };
+    emitOnDemandOfferWithdrawn(io, result.customerId, data);
+    try {
+      await sendToUser(result.customerId, {
+        title: 'Offre retirée',
+        body: `Un livreur a retiré son offre pour ${result.reference}.`,
+        data: { ...data, click_action: 'FLUTTER_NOTIFICATION_CLICK' },
+      });
+    } catch (notificationError) {
+      console.error(
+        `Échec de la notification après le retrait de l’offre ${offerId}.`,
+        notificationError,
+      );
+    }
     res.json({ success: true });
   } catch (error) {
     sendError(res, error);
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -899,7 +1140,7 @@ export const updateDeliveryStatus = async (
     ) {
       throw new HttpError('Statut ou note invalide.', 400);
     }
-    const delivery = await OnDemandDelivery.findOne({
+    let delivery = await OnDemandDelivery.findOne({
       _id: deliveryId,
       courierId,
     }).select('+confirmationCode');
@@ -916,22 +1157,87 @@ export const updateDeliveryStatus = async (
     }
 
     const previousStatus = delivery.status;
-    delivery.status = status as DeliveryStatus;
-    delivery.statusHistory.push({
-      status: delivery.status,
+    const nextDeliveryStatus = status as DeliveryStatus;
+    let deliveryFee = delivery.deliveryFee;
+    if (
+      nextDeliveryStatus === OnDemandDeliveryStatus.DELIVERED &&
+      (typeof deliveryFee !== 'number' ||
+        !Number.isFinite(deliveryFee) ||
+        deliveryFee < 0)
+    ) {
+      const pricing = await estimateDeliveryPrice(
+        {
+          lat: delivery.pickupAddress.lat,
+          lng: delivery.pickupAddress.lng,
+        },
+        {
+          lat: delivery.dropoffAddress.lat,
+          lng: delivery.dropoffAddress.lng,
+        },
+      );
+      if (pricing.isOverLimit || pricing.price === null) {
+        throw new HttpError(
+          pricing.message ?? 'Impossible de calculer les frais de livraison.',
+          422,
+        );
+      }
+      deliveryFee = pricing.price;
+    }
+    let courierEarnings = 0;
+    if (nextDeliveryStatus === OnDemandDeliveryStatus.DELIVERED) {
+      if (
+        typeof deliveryFee !== 'number' ||
+        !Number.isFinite(deliveryFee) ||
+        deliveryFee < 0
+      ) {
+        throw new HttpError(
+          'Les frais de livraison sont invalides; les gains ne peuvent pas être crédités.',
+          409,
+        );
+      }
+      courierEarnings = deliveryFee;
+    }
+
+    const statusEvent = {
+      status: nextDeliveryStatus,
       at: new Date(),
       actorRole: 'courier',
       actorId: courierId,
       ...(typeof note === 'string' && note.trim()
         ? { note: note.trim() }
         : {}),
-    });
-    await delivery.save();
+    };
+    const update: {
+      $set: Record<string, unknown>;
+      $push: { statusHistory: typeof statusEvent };
+    } = {
+      $set: { status: nextDeliveryStatus },
+      $push: { statusHistory: statusEvent },
+    };
+    if (deliveryFee !== undefined) {
+      update.$set.deliveryFee = deliveryFee;
+    }
+    const updatedDelivery = await OnDemandDelivery.findOneAndUpdate(
+      { _id: deliveryId, courierId, status: previousStatus },
+      update,
+      { new: true, runValidators: true },
+    ).select('+confirmationCode');
+    if (!updatedDelivery) {
+      throw new HttpError('Le statut de cette mission a déjà été mis à jour.', 409);
+    }
+    delivery = updatedDelivery;
+
     if (delivery.status === OnDemandDeliveryStatus.DELIVERED) {
-      await User.updateOne(
-        { _id: courierId, currentOrderId: delivery._id },
-        { $set: { currentOrderId: null, isAvailable: true } },
+      const courierUpdate = await User.updateOne(
+        { _id: courierId, role: 'courier' },
+        {
+          $inc: { pendingEarnings: courierEarnings },
+          $set: { currentOrderId: null, isAvailable: true },
+        },
       );
+      if (courierUpdate.matchedCount === 0) {
+        throw new HttpError('Livreur introuvable pour créditer les gains.', 409);
+      }
     }
 
     const io = req.app.get('io');

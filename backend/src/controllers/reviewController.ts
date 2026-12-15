@@ -204,6 +204,188 @@ export const createReview = async (
   }
 };
 
+interface CreateOrderReviewBody {
+  storeRating?: unknown;
+  courierRating?: unknown;
+  comment?: unknown;
+}
+
+function isValidRating(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 5
+  );
+}
+
+// ---------- POST /api/reviews/order/:orderId ----------
+
+export const createOrderReview = async (
+  req: Request<{ orderId: string }, unknown, CreateOrderReviewBody>,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = (req as AuthedRequest).user;
+    if (!user) {
+      res.status(401).json({ success: false, message: 'Non authentifié.' });
+      return;
+    }
+    if (user.role !== 'client') {
+      res.status(403).json({
+        success: false,
+        message: 'Seul le client peut noter cette commande.',
+      });
+      return;
+    }
+
+    const { orderId } = req.params;
+    if (!Types.ObjectId.isValid(orderId)) {
+      res.status(400).json({ success: false, message: 'orderId invalide.' });
+      return;
+    }
+
+    const order = await Order.findById(orderId);
+    if (!order) {
+      res.status(404).json({ success: false, message: 'Commande introuvable.' });
+      return;
+    }
+    if (order.customerId.toString() !== user.id) {
+      res.status(403).json({
+        success: false,
+        message: 'Seul le client propriétaire peut noter cette commande.',
+      });
+      return;
+    }
+    if (order.status !== OrderStatus.DELIVERED) {
+      res.status(400).json({
+        success: false,
+        message: 'Vous ne pouvez noter qu’après la livraison.',
+      });
+      return;
+    }
+
+    const authorId = new Types.ObjectId(user.id);
+    const existing = await Review.find({
+      orderId: order._id,
+      authorId,
+      targetType: { $in: ['store', 'courier'] },
+    })
+      .select('targetType rating')
+      .lean();
+    const existingTypes = new Set(existing.map((review) => review.targetType));
+    const { storeRating, courierRating, comment } = req.body ?? {};
+    const validatedStoreRating = isValidRating(storeRating)
+      ? storeRating
+      : null;
+    const validatedCourierRating = isValidRating(courierRating)
+      ? courierRating
+      : null;
+
+    if (!existingTypes.has('store') && validatedStoreRating === null) {
+      res.status(400).json({
+        success: false,
+        message: 'La note du restaurant doit être entre 1 et 5.',
+      });
+      return;
+    }
+    if (
+      order.courierId &&
+      !existingTypes.has('courier') &&
+      validatedCourierRating === null
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'La note du livreur doit être entre 1 et 5.',
+      });
+      return;
+    }
+    if (comment !== undefined && typeof comment !== 'string') {
+      res.status(400).json({
+        success: false,
+        message: 'Le commentaire doit être du texte.',
+      });
+      return;
+    }
+
+    const normalizedComment = (comment ?? '').toString().trim().slice(0, 1000);
+    const createdTypes: ReviewTargetType[] = [];
+
+    if (!existingTypes.has('store')) {
+      await Review.create({
+        orderId: order._id,
+        authorId,
+        authorRole: 'client',
+        targetId: order.storeId,
+        targetType: 'store',
+        rating: validatedStoreRating!,
+        comment: normalizedComment,
+        tags: [],
+      });
+      createdTypes.push('store');
+    }
+    if (order.courierId && !existingTypes.has('courier')) {
+      await Review.create({
+        orderId: order._id,
+        authorId,
+        authorRole: 'client',
+        targetId: order.courierId,
+        targetType: 'courier',
+        rating: validatedCourierRating!,
+        comment: normalizedComment,
+        tags: [],
+      });
+      createdTypes.push('courier');
+    }
+
+    await Promise.all(
+      createdTypes.map((targetType) =>
+        recomputeTargetRating(
+          targetType === 'store' ? order.storeId : order.courierId!,
+          targetType,
+        ),
+      ),
+    );
+
+    const reviews = await Review.find({
+      orderId: order._id,
+      authorId,
+      targetType: { $in: ['store', 'courier'] },
+    })
+      .select('targetType rating')
+      .lean();
+    const reviewedTargets = reviews.map((review) => review.targetType);
+    const reviewRatings = Object.fromEntries(
+      reviews.map((review) => [review.targetType, review.rating]),
+    );
+
+    res.status(200).json({
+      success: true,
+      data: {
+        isReviewed:
+          reviewedTargets.includes('store') &&
+          (!order.courierId || reviewedTargets.includes('courier')),
+        reviewedTargets,
+        reviewRatings,
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error as { code: number }).code === 11000
+    ) {
+      res.status(409).json({
+        success: false,
+        message: 'Un avis existe déjà pour cette commande.',
+      });
+      return;
+    }
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
 // ---------- GET /api/reviews/target/:targetId ----------
 
 export const getReviewsForTarget = async (

@@ -6,6 +6,7 @@ class PromotionModel {
   final String subtitle;
   final String imageUrl;
   final String discountLabel;
+  final bool isEnabled;
   final DateTime? startsAt;
   final DateTime? endsAt;
 
@@ -17,14 +18,19 @@ class PromotionModel {
     required this.subtitle,
     required this.imageUrl,
     required this.discountLabel,
+    this.isEnabled = true,
     this.startsAt,
     this.endsAt,
   });
 
   factory PromotionModel.fromJson(Map<String, dynamic> json) {
     final rawStore = json['storeId'];
-    final storeId = rawStore is Map ? (rawStore['_id'] ?? '').toString() : (rawStore ?? '').toString();
-    final storeName = rawStore is Map ? (rawStore['name'] ?? '').toString() : '';
+    final storeId = rawStore is Map
+        ? (rawStore['_id'] ?? '').toString()
+        : (rawStore ?? '').toString();
+    final storeName = rawStore is Map
+        ? (rawStore['name'] ?? '').toString()
+        : '';
 
     return PromotionModel(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
@@ -34,13 +40,19 @@ class PromotionModel {
       subtitle: json['subtitle'] as String? ?? '',
       imageUrl: json['imageUrl'] as String? ?? '',
       discountLabel: json['discountLabel'] as String? ?? '',
-      startsAt: json['startsAt'] != null ? DateTime.tryParse(json['startsAt'].toString()) : null,
-      endsAt: json['endsAt'] != null ? DateTime.tryParse(json['endsAt'].toString()) : null,
+      isEnabled: json['isActive'] as bool? ?? true,
+      startsAt: json['startsAt'] != null
+          ? DateTime.tryParse(json['startsAt'].toString())
+          : null,
+      endsAt: json['endsAt'] != null
+          ? DateTime.tryParse(json['endsAt'].toString())
+          : null,
     );
   }
 
   bool get isActive {
     final now = DateTime.now();
+    if (!isEnabled) return false;
     if (startsAt != null && startsAt!.isAfter(now)) return false;
     if (endsAt != null && endsAt!.isBefore(now)) return false;
     return true;

@@ -1,9 +1,15 @@
 import type { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
+import { Types } from 'mongoose';
 import { Order, OrderStatus } from '../models/Order';
 import { User } from '../models/User';
-import { getAllowedOrigins, isAllowedOrigin } from '../config/origins';
+import { isAllowedOrigin } from '../config/origins';
 import { verifyAuthToken } from '../utils/jwt';
+import {
+  getActiveChatParticipant,
+  getChatRoom,
+  type ChatConversationType,
+} from '../services/chatService';
 
 interface CourierPosition {
   lat: number;
@@ -38,10 +44,9 @@ export function getUserSockets(): Map<string, Set<string>> {
 }
 
 export function initSocketServer(httpServer: HttpServer): Server {
-  const allowedOrigins = getAllowedOrigins();
   const io = new Server(httpServer, {
     cors: {
-      origin: allowedOrigins,
+      origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
       methods: ['GET', 'POST'],
       credentials: true,
     },
@@ -88,6 +93,7 @@ export function initSocketServer(httpServer: HttpServer): Server {
       userSockets.set(user.id, new Set());
     }
     userSockets.get(user.id)!.add(socket.id);
+    if (user.role === 'courier') socket.join('couriers');
 
     console.log(`🔌 [Socket] ${user.role}:${user.id} connected (${socket.id})`);
 
@@ -138,6 +144,98 @@ export function initSocketServer(httpServer: HttpServer): Server {
     socket.on('leave_order_room', ({ orderId }: { orderId: string }) => {
       if (orderId) socket.leave(`order:${orderId}`);
     });
+
+    socket.on(
+      'join_chat_room',
+      async (
+        payload: {
+          conversationType: ChatConversationType;
+          conversationId: string;
+        },
+        ack?: (response: { ok: boolean; error?: string }) => void,
+      ) => {
+        try {
+          const { conversationType, conversationId } = payload ?? {};
+          if (
+            (conversationType !== 'order' &&
+              conversationType !== 'on_demand') ||
+            typeof conversationId !== 'string' ||
+            !Types.ObjectId.isValid(conversationId)
+          ) {
+            ack?.({ ok: false, error: 'Conversation invalide.' });
+            return;
+          }
+
+          const participant = await getActiveChatParticipant(
+            conversationType,
+            conversationId,
+            user.id,
+          );
+          if (
+            !participant ||
+            (user.role !== 'client' && user.role !== 'courier') ||
+            participant.role !== user.role
+          ) {
+            ack?.({
+              ok: false,
+              error: 'Le chat est réservé aux participants d’une livraison active.',
+            });
+            return;
+          }
+
+          socket.join(participant.room);
+          ack?.({ ok: true });
+        } catch {
+          ack?.({ ok: false, error: 'Impossible de rejoindre le chat.' });
+        }
+      },
+    );
+
+    socket.on(
+      'leave_chat_room',
+      (payload: {
+        conversationType: ChatConversationType;
+        conversationId: string;
+      }) => {
+        if (
+          !payload ||
+          (payload.conversationType !== 'order' &&
+            payload.conversationType !== 'on_demand') ||
+          typeof payload.conversationId !== 'string'
+        ) {
+          return;
+        }
+        socket.leave(getChatRoom(payload.conversationType, payload.conversationId));
+      },
+    );
+
+    socket.on(
+      'chat_typing',
+      (payload: {
+        conversationType: ChatConversationType;
+        conversationId: string;
+        isTyping: boolean;
+      }) => {
+        if (
+          !payload ||
+          (payload.conversationType !== 'order' &&
+            payload.conversationType !== 'on_demand') ||
+          typeof payload.conversationId !== 'string' ||
+          typeof payload.isTyping !== 'boolean'
+        ) {
+          return;
+        }
+
+        const room = getChatRoom(payload.conversationType, payload.conversationId);
+        if (!socket.rooms.has(room)) return;
+        socket.to(room).emit('chat_typing', {
+          conversationType: payload.conversationType,
+          conversationId: payload.conversationId,
+          userId: user.id,
+          isTyping: payload.isTyping,
+        });
+      },
+    );
 
     // ---------- Courier position update ----------
     socket.on(
@@ -323,6 +421,13 @@ export async function emitToCouriers(
   return courierIds;
 }
 
+export function emitOnDemandRemoved(
+  io: Server,
+  payload: Record<string, unknown>,
+): void {
+  io.to('couriers').emit('onDemand:removed', payload);
+}
+
 export function emitOnDemandOfferReceived(
   io: Server,
   customerId: string,
@@ -360,7 +465,10 @@ export function emitOnDemandStatusChanged(
   userId: string,
   payload: Record<string, unknown>,
 ): void {
-  emitToUser(io, userId, 'onDemand:statusChanged', payload);
+  emitToUser(io, userId, 'onDemand:statusChanged', {
+    ...payload,
+    at: Date.now(),
+  });
 }
 
 export function emitOnDemandCancelled(

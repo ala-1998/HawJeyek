@@ -6,10 +6,7 @@ import '../../data/models/chat_message_model.dart';
 import '../../data/repositories/chat_repository.dart';
 
 class ChatProvider extends ChangeNotifier {
-  ChatProvider({
-    required this.orderId,
-    required this.authProvider,
-  }) {
+  ChatProvider({required this.orderId, required this.authProvider}) {
     _attachListener();
     loadMessages();
   }
@@ -90,6 +87,8 @@ class ChatProvider extends ChangeNotifier {
   // ---------- Socket ----------
 
   void _attachListener() {
+    _socket.socket?.on('connect', _joinChatRoom);
+    _joinChatRoom(null);
     _socket.socket?.on('chat_message', (data) {
       try {
         final map = Map<String, dynamic>.from(data as Map);
@@ -108,9 +107,21 @@ class ChatProvider extends ChangeNotifier {
     });
   }
 
+  void _joinChatRoom(dynamic _) {
+    _socket.socket?.emit('join_chat_room', {
+      'conversationType': 'order',
+      'conversationId': orderId,
+    });
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _socket.socket?.off('connect', _joinChatRoom);
+    _socket.socket?.emit('leave_chat_room', {
+      'conversationType': 'order',
+      'conversationId': orderId,
+    });
     _socket.socket?.off('chat_message');
     super.dispose();
   }

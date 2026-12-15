@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
@@ -30,6 +31,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Position? _position;
   bool _locating = false;
   bool _submitting = false;
+  bool _usingFallbackPosition = false;
   bool _validatingPromo = false;
   String? _appliedPromoCode;
   String? _promoMessage;
@@ -71,7 +73,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           accuracy: LocationAccuracy.high,
         ),
       );
-    } catch (_) {
+      _usingFallbackPosition = false;
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[Checkout] Location lookup failed; using Tunis fallback: '
+        '$error\n$stackTrace',
+      );
       _position = Position(
         latitude: 36.8065,
         longitude: 10.1815,
@@ -84,6 +91,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         speed: 0,
         speedAccuracy: 0,
       );
+      _usingFallbackPosition = true;
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -136,7 +144,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
-    if (!_formKey.currentState!.validate()) return;
 
     final cart = context.read<CartProvider>();
     if (cart.isEmpty || cart.storeId == null) {
@@ -145,14 +152,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ).showSnackBar(const SnackBar(content: Text('Votre panier est vide.')));
       return;
     }
-    if (_position == null) {
-      await _resolvePosition();
-      if (_position == null) return;
-    }
-
-    setState(() => _submitting = true);
 
     try {
+      if (_position == null) {
+        throw Exception(
+          'Position de livraison indisponible. '
+          'Veuillez actualiser la localisation.',
+        );
+      }
+      if (!_formKey.currentState!.validate()) return;
+
+      setState(() => _submitting = true);
+
       final order = await _orderRepository.createOrder(
         storeId: cart.storeId!,
         items: cart.toOrderPayload(),
@@ -168,12 +179,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       cart.clear();
       setState(() => _submitting = false);
       _showSuccessDialog(order);
-    } catch (e) {
+    } catch (error, stackTrace) {
+      debugPrint('[Checkout] Order creation failed: $error\n$stackTrace');
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString()),
+          content: Text(
+            error is DioException && error.error != null
+                ? error.error.toString()
+                : error.toString(),
+          ),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -212,167 +228,133 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ? const Center(child: Text('Votre panier est vide.'))
           : Form(
               key: _formKey,
-              child: SingleChildScrollView(
+              child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Récap
-                    const _SectionTitle('Récapitulatif'),
-                    const SizedBox(height: 12),
-                    _CartSummary(cart: cart),
+                children: [
+                  const _SectionTitle('Mode de paiement'),
+                  const SizedBox(height: 12),
+                  _PaymentSelector(
+                    value: _payment,
+                    onChanged: (v) => setState(() => _payment = v),
+                  ),
+                  const SizedBox(height: 20),
 
-                    const SizedBox(height: 24),
-
-                    // Adresse
-                    const _SectionTitle('Adresse de livraison'),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _addressController,
-                      maxLines: 2,
-                      validator: (v) {
-                        if (v == null || v.trim().length < 5) {
-                          return 'Veuillez saisir une adresse valide';
-                        }
-                        return null;
-                      },
-                      decoration: const InputDecoration(
-                        hintText: 'Rue, immeuble, appartement...',
-                        prefixIcon: Icon(Icons.location_on_outlined),
-                      ),
+                  const _SectionTitle('Adresse de livraison'),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _addressController,
+                    maxLines: 2,
+                    validator: (v) {
+                      if (v == null || v.trim().length < 5) {
+                        return 'Veuillez saisir une adresse valide';
+                      }
+                      return null;
+                    },
+                    decoration: const InputDecoration(
+                      hintText: 'Rue, immeuble, appartement...',
+                      prefixIcon: Icon(Icons.location_on_outlined),
                     ),
-                    const SizedBox(height: 10),
-                    _LocationBanner(
-                      locating: _locating,
-                      position: _position,
-                      onRefresh: _resolvePosition,
-                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _LocationBanner(
+                    locating: _locating,
+                    position: _position,
+                    usingFallbackPosition: _usingFallbackPosition,
+                    onRefresh: _resolvePosition,
+                  ),
+                  const SizedBox(height: 16),
+                  AppGradientButton(
+                    label: 'Confirmer',
+                    icon: Icons.check_circle_rounded,
+                    onPressed: _submitting ? null : _submit,
+                  ),
 
-                    const SizedBox(height: 24),
+                  const SizedBox(height: 24),
+                  const _SectionTitle('Récapitulatif'),
+                  const SizedBox(height: 12),
+                  _CartSummary(cart: cart),
 
-                    // Code promo
-                    _SectionTitle(l10n.promoCodeTitle),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _promoController,
-                            textCapitalization: TextCapitalization.characters,
-                            onChanged: (_) {
-                              setState(() {
-                                _appliedPromoCode = null;
-                                _validatedSubtotal = null;
-                                _discountAmount = 0;
-                                _validatedDeliveryFee = null;
-                                _validatedTotal = null;
-                                _promoMessage = null;
-                              });
-                            },
-                            decoration: InputDecoration(
-                              hintText: l10n.promoCodeHint,
-                              prefixIcon: const Icon(
-                                Icons.local_offer_outlined,
-                              ),
-                            ),
+                  const SizedBox(height: 24),
+                  _SectionTitle(l10n.promoCodeTitle),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _promoController,
+                          textCapitalization: TextCapitalization.characters,
+                          onChanged: (_) {
+                            setState(() {
+                              _appliedPromoCode = null;
+                              _validatedSubtotal = null;
+                              _discountAmount = 0;
+                              _validatedDeliveryFee = null;
+                              _validatedTotal = null;
+                              _promoMessage = null;
+                            });
+                          },
+                          decoration: InputDecoration(
+                            hintText: l10n.promoCodeHint,
+                            prefixIcon: const Icon(Icons.local_offer_outlined),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: _validatingPromo
-                              ? null
-                              : () => _applyPromo(cart),
-                          child: _validatingPromo
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(l10n.applyPromo),
-                        ),
-                      ],
-                    ),
-                    if (_promoMessage != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _promoMessage!,
-                        style: TextStyle(
-                          color: _appliedPromoCode == null
-                              ? AppColors.danger
-                              : AppColors.success,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: _validatingPromo
+                            ? null
+                            : () => _applyPromo(cart),
+                        child: _validatingPromo
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(l10n.applyPromo),
                       ),
                     ],
-
-                    const SizedBox(height: 24),
-
-                    // Paiement
-                    const _SectionTitle('Mode de paiement'),
-                    const SizedBox(height: 12),
-                    _PaymentSelector(
-                      value: _payment,
-                      onChanged: (v) => setState(() => _payment = v),
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // Notes
-                    const _SectionTitle('Notes'),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _notesController,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        hintText: 'Ex : Sonner à l\'interphone...',
-                        prefixIcon: Padding(
-                          padding: EdgeInsets.only(bottom: 40),
-                          child: Icon(Icons.edit_note_rounded),
-                        ),
+                  ),
+                  if (_promoMessage != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _promoMessage!,
+                      style: TextStyle(
+                        color: _appliedPromoCode == null
+                            ? AppColors.danger
+                            : AppColors.success,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-
-                    const SizedBox(height: 24),
-
-                    // Prix
-                    const _SectionTitle('Détails du prix'),
-                    const SizedBox(height: 12),
-                    _PriceCard(
-                      subtotal: _validatedSubtotal ?? cart.subtotal,
-                      deliveryFee: _validatedDeliveryFee ?? cart.deliveryFee,
-                      discountAmount: _discountAmount,
-                      discountLabel: l10n.promoDiscount,
-                      total: _validatedTotal ?? cart.total - _discountAmount,
-                    ),
-
-                    const SizedBox(height: 100),
                   ],
-                ),
-              ),
-            ),
-      bottomNavigationBar: cart.isEmpty
-          ? null
-          : SafeArea(
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 20,
-                      offset: const Offset(0, -4),
+
+                  const SizedBox(height: 24),
+                  const _SectionTitle('Notes'),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _notesController,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      hintText: 'Ex : Sonner à l\'interphone...',
+                      prefixIcon: Padding(
+                        padding: EdgeInsets.only(bottom: 40),
+                        child: Icon(Icons.edit_note_rounded),
+                      ),
                     ),
-                  ],
-                ),
-                child: AppGradientButton(
-                  label:
-                      'Confirmer • ${(_validatedTotal ?? cart.total - _discountAmount).toStringAsFixed(2)} DT',
-                  icon: Icons.check_circle_rounded,
-                  onPressed: _submitting ? null : _submit,
-                ),
+                  ),
+
+                  const SizedBox(height: 24),
+                  const _SectionTitle('Détails du prix'),
+                  const SizedBox(height: 12),
+                  _PriceCard(
+                    subtotal: _validatedSubtotal ?? cart.subtotal,
+                    deliveryFee: _validatedDeliveryFee ?? cart.deliveryFee,
+                    discountAmount: _discountAmount,
+                    discountLabel: l10n.promoDiscount,
+                    total: _validatedTotal ?? cart.total - _discountAmount,
+                  ),
+                ],
               ),
             ),
     );
@@ -505,11 +487,13 @@ class _CartSummary extends StatelessWidget {
 class _LocationBanner extends StatelessWidget {
   final bool locating;
   final Position? position;
+  final bool usingFallbackPosition;
   final VoidCallback onRefresh;
 
   const _LocationBanner({
     required this.locating,
     required this.position,
+    required this.usingFallbackPosition,
     required this.onRefresh,
   });
 
@@ -543,7 +527,9 @@ class _LocationBanner extends StatelessWidget {
             child: Text(
               locating
                   ? 'Localisation en cours...'
-                  : (hasPos
+                  : (usingFallbackPosition
+                        ? 'Position par défaut utilisée (Tunis)'
+                        : hasPos
                         ? '${position!.latitude.toStringAsFixed(4)}, ${position!.longitude.toStringAsFixed(4)}'
                         : 'Position indisponible'),
               style: const TextStyle(
