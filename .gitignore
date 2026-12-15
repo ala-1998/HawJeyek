@@ -1,36 +1,85 @@
-# --- General / OS junk ---
-.DS_Store
-Thumbs.db
-*.log
+# ============ BACKEND ============
+backend/.env
+backend/.env.*
+backend/firebase-service-account.json
+backend/node_modules/
+backend/dist/
+backend/build/
+backend/logs/
+backend/*.log
+backend/uploads/
+backend/coverage/
 
-# --- Backend & Admin Web (Node.js / React / Vite) ---
+# ============ FRONTEND (React/Vite) ============
+haw_jeyek_web/.env
+haw_jeyek_web/.env.*
+!haw_jeyek_web/.env.example
+haw_jeyek_web/node_modules/
+haw_jeyek_web/dist/
+haw_jeyek_web/.vite/
+haw_jeyek_web/coverage/
+
+# ============ ADMIN (React/Vite) ============
+admin-hawjeyek/.env
+admin-hawjeyek/.env.*
+!admin-hawjeyek/.env.example
+admin-hawjeyek/node_modules/
+admin-hawjeyek/dist/
+admin-hawjeyek/.vite/
+admin-hawjeyek/coverage/
+
+# ============ FLUTTER ============
+haw_jeyek/.dart_tool/
+haw_jeyek/.flutter-plugins
+haw_jeyek/.flutter-plugins-dependencies
+haw_jeyek/.packages
+haw_jeyek/build/
+haw_jeyek/.pub-cache/
+haw_jeyek/.pub/
+haw_jeyek/packages
+haw_jeyek/pubspec.lock
+haw_jeyek/android/.gradle/
+haw_jeyek/android/key.properties
+haw_jeyek/android/local.properties
+haw_jeyek/android/app/google-services.json
+haw_jeyek/android/app/*.keystore
+haw_jeyek/android/app/*.jks
+haw_jeyek/ios/Pods/
+haw_jeyek/ios/.symlinks/
+haw_jeyek/ios/Runner/GoogleService-Info.plist
+haw_jeyek/macos/Pods/
+haw_jeyek/windows/flutter/ephemeral/
+haw_jeyek/linux/flutter/ephemeral/
+haw_jeyek/android/captures/
+
+# ============ RACINE ============
+.env
+.env.local
+.env.test.local
+.env.test
+.env.*.local
+*.log
+*.tmp
+test-artifacts/
+hawjeyek-test-artifacts/
+screenshots/
+
+# Preserve common exclusions already used by the repository.
 node_modules/
 dist/
 build/
-.env
-.env.local
-.env.*.local
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# --- Mobile Flutter (haw_jeyek) ---
-# Build archives & outputs
-**/build/
-.dart_tool/
-.pub/
-.pub-cache/
-packages
-pubspec.lock
-
-# IDE & Editor specific files (VS Code, Android Studio, IntelliJ)
+# ============ IDEs & OS ============
+.vscode/*
+!.vscode/extensions.json
 .idea/
 *.iml
 *.iws
 *.ipr
-.vscode/
-ios/.symlinks/
-android/.gradle/
-android/local.properties
-android/captures/
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,7 +1,16 @@
 import axios from 'axios';
 
-// ✅ URL du backend — NE PAS MODIFIER CETTE LIGNE SANS RAISON
-const API_URL: string = 'http://localhost:5000/api';
+const configuredApiUrl =
+  import.meta.env.VITE_API_URL?.trim() ||
+  (import.meta.env.DEV ? 'http://localhost:5000/api' : '');
+if (!configuredApiUrl) {
+  throw new Error('VITE_API_URL must be set for the selected Vite mode.');
+}
+
+const normalizedApiUrl = configuredApiUrl.replace(/\/+$/, '');
+const API_URL = /\/api$/i.test(normalizedApiUrl)
+  ? normalizedApiUrl
+  : `${normalizedApiUrl}/api`;
 
 export const apiClient = axios.create({
   baseURL: API_URL,
