@@ -1,0 +1,266 @@
+import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../store/auth.store';
+import { useToastStore } from '../store/toast.store';
+
+type ProfileIconName = 'person' | 'email' | 'phone' | 'bell' | 'language' | 'help' | 'logout';
+
+function ProfileIcon({
+  name,
+  className = 'h-5 w-5',
+}: {
+  name: ProfileIconName;
+  className?: string;
+}) {
+  const paths: Record<ProfileIconName, ReactNode> = {
+    person: (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21c.7-4.1 3.5-6 8-6s7.3 1.9 8 6" />
+      </>
+    ),
+    email: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="m3 7 9 6 9-6" />
+      </>
+    ),
+    phone: <path d="M7 3h10v18H7zM11 18h2" />,
+    bell: (
+      <>
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+        <path d="M10 21h4" />
+      </>
+    ),
+    language: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+      </>
+    ),
+    help: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.6 9a2.5 2.5 0 1 1 4.7 1.2c-.8 1.2-2.3 1.4-2.3 3.3M12 17h.01" />
+      </>
+    ),
+    logout: <path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />,
+  };
+
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {paths[name]}
+    </svg>
+  );
+}
+
+function ProfileSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mt-6">
+      <h2 className="text-base font-black">{title}</h2>
+      <div className="mt-3 overflow-hidden rounded-[24px] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.05)]">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function InfoRow({
+  icon,
+  label,
+  value,
+  last = false,
+}: {
+  icon: ProfileIconName;
+  label: string;
+  value: string;
+  last?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-center gap-4 px-4 py-4 ${
+        last ? '' : 'border-b border-surface'
+      }`}
+    >
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg text-text-secondary">
+        <ProfileIcon name={icon} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold text-text-tertiary">{label}</p>
+        <p className="mt-0.5 truncate text-[15px] font-bold">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+export default function CourierProfilePage({
+  roleLabel = 'LIVREUR',
+  fallbackName = 'Livreur',
+}: {
+  roleLabel?: string;
+  fallbackName?: string;
+}) {
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+  const showToast = useToastStore((state) => state.show);
+  const navigate = useNavigate();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
+
+  function confirmLogout() {
+    logout();
+    navigate('/login', { replace: true });
+  }
+
+  return (
+    <main className="min-h-screen bg-bg pb-8 text-ink-black">
+      <header className="rounded-b-[40px] bg-white px-5 pb-[30px] pt-[70px] shadow-[0_10px_20px_rgba(0,0,0,0.03)]">
+        <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
+          <div className="rounded-full bg-gradient-to-br from-brand-yellow via-brand-orange to-brand-dark p-1 shadow-[0_6px_20px_rgba(255,193,7,0.35)]">
+            <div className="grid h-[92px] w-[92px] place-items-center rounded-full bg-white text-[40px] font-black text-brand-dark">
+              {user?.name?.slice(0, 1).toUpperCase() || '?'}
+            </div>
+          </div>
+          <h1 className="mt-4 text-2xl font-black tracking-tight">
+            {user?.name ?? fallbackName}
+          </h1>
+          <p className="mt-1 text-sm font-medium text-text-secondary">
+            {user?.email ?? ''}
+          </p>
+          <span className="mt-4 rounded-full bg-ink-black px-4 py-2 text-xs font-black tracking-wider text-brand-yellow">
+            {roleLabel}
+          </span>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-2xl px-5">
+        <ProfileSection title="Informations personnelles">
+          <InfoRow icon="person" label="Nom complet" value={user?.name ?? ''} />
+          <InfoRow icon="email" label="Email" value={user?.email ?? ''} />
+          <InfoRow
+            icon="phone"
+            label="Téléphone"
+            value={user?.phone ?? 'Non renseigné'}
+            last
+          />
+        </ProfileSection>
+
+        <ProfileSection title="Paramètres">
+          <div className="flex items-center gap-4 px-4 py-3.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg">
+              <ProfileIcon name="bell" />
+            </span>
+            <span className="flex-1 text-[15px] font-bold">Notifications</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notificationsEnabled}
+              aria-label="Notifications"
+              onClick={() =>
+                setNotificationsEnabled((enabled) => !enabled)
+              }
+              className={`relative h-8 w-[52px] rounded-full transition-colors ${
+                notificationsEnabled ? 'bg-brand-dark' : 'bg-gray-300'
+              }`}
+            >
+              <span
+                className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
+                  notificationsEnabled ? 'left-[25px]' : 'left-1'
+                }`}
+              />
+            </button>
+          </div>
+          <div className="flex w-full items-center gap-4 border-t border-surface px-4 py-4 text-left">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg">
+              <ProfileIcon name="language" />
+            </span>
+            <span className="flex-1 text-[15px] font-bold">Langue</span>
+            <span className="text-sm font-semibold text-text-tertiary">
+              Français
+            </span>
+            <span className="text-xl text-text-tertiary">›</span>
+          </div>
+        </ProfileSection>
+
+        <ProfileSection title="Support">
+          <button
+            type="button"
+            onClick={() => showToast('Centre d’aide bientôt disponible.')}
+            className="flex w-full items-center gap-4 px-4 py-4 text-left"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg">
+              <ProfileIcon name="help" />
+            </span>
+            <span className="flex-1 text-[15px] font-bold">Centre d’aide</span>
+            <span className="text-xl text-text-tertiary">›</span>
+          </button>
+        </ProfileSection>
+
+        <button
+          type="button"
+          onClick={() => setShowLogoutConfirmation(true)}
+          className="mt-8 flex h-14 w-full items-center justify-center gap-2 rounded-[14px] bg-danger/10 font-extrabold text-danger"
+        >
+          <ProfileIcon name="logout" />
+          Déconnexion
+        </button>
+        <p className="mt-6 text-center text-xs font-semibold text-text-tertiary">
+          HawJeyek v1.0.0
+        </p>
+      </div>
+
+      {showLogoutConfirmation && (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center bg-black/40 px-5"
+          onClick={() => setShowLogoutConfirmation(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-title"
+            className="w-full max-w-sm rounded-[18px] bg-white p-5"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="logout-title" className="text-lg font-extrabold">
+              Déconnexion
+            </h2>
+            <p className="mt-2 text-sm text-text-secondary">
+              Voulez-vous vraiment vous déconnecter ?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirmation(false)}
+                className="rounded-[14px] px-4 py-2.5 font-bold text-text-secondary"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={confirmLogout}
+                className="rounded-[14px] bg-danger px-4 py-2.5 font-bold text-white"
+              >
+                Oui
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}
