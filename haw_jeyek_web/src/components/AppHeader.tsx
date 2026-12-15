@@ -1,17 +1,10 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuthStore } from '../store/auth.store';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
 
 export default function AppHeader() {
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
-  const navigate = useNavigate();
   const homePath = getDefaultPathForRole(user?.role);
-
-  function handleLogout() {
-    logout();
-    navigate('/login', { replace: true });
-  }
 
   return (
     <header className="sticky top-0 z-30 border-b border-black/5 bg-brand-yellow shadow-sm">
@@ -31,20 +24,28 @@ export default function AppHeader() {
           </span>
         </Link>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {user?.name && (
-            <span className="hidden max-w-48 truncate text-sm font-semibold text-ink-soft md:inline">
-              Bonjour, {user.name}
-            </span>
+        <Link
+          to="/profile"
+          aria-label="Ouvrir mon profil"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-sm font-black text-ink-black shadow-sm transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-black"
+        >
+          {user?.name?.trim().charAt(0).toUpperCase() || (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              className="h-5 w-5"
+            >
+              <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.8" />
+              <path
+                d="M5 20c.5-3.3 3.2-5.3 7-5.3s6.5 2 7 5.3"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
           )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="rounded-xl bg-ink-black px-3 py-2.5 text-xs font-bold text-white transition hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-black sm:px-4 sm:text-sm"
-          >
-            Déconnexion
-          </button>
-        </div>
+        </Link>
       </div>
     </header>
   );
