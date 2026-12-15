@@ -21,9 +21,11 @@ export default function AppHeader() {
           className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink-black sm:gap-3"
           aria-label="HawJeyek - accueil"
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-lg font-black text-brand-dark shadow-sm sm:h-11 sm:w-11 sm:text-xl">
-            H
-          </span>
+          <img
+            src="/images/hawjeyek-logo.png"
+            alt="Logo HawJeyek"
+            className="h-9 w-9 shrink-0 rounded-full object-contain sm:h-10 sm:w-10"
+          />
           <span className="truncate text-lg font-black tracking-tight text-ink-black sm:text-2xl">
             HawJeyek
           </span>

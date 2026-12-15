@@ -12,8 +12,8 @@ export default defineConfig({
       strategies: 'generateSW',
       filename: 'sw.js',
       includeAssets: [
-        'favicon.svg',
         'icons.svg',
+        'images/hawjeyek-logo.png',
         'pwa-192x192.png',
         'pwa-512x512.png',
         'pwa-maskable-512x512.png',

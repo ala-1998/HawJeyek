@@ -8,15 +8,21 @@ import {
   CircleDollarSign,
   TicketPercent,
   LogOut,
+  MapPinned,
+  MessageSquare,
+  Store,
 } from 'lucide-react';
 
 const links = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+  { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+  { to: '/admin/zones', label: 'Zones de livraison', icon: MapPinned },
+  { to: '/admin/restaurants', label: 'Restaurants & Menus', icon: Store },
   { to: '/users', label: 'Utilisateurs', icon: Users },
   { to: '/categories', label: 'Catégories', icon: Package },
   { to: '/promotions', label: 'Promotions', icon: '📣' },
   { to: '/promo-codes', label: 'Codes promo', icon: TicketPercent },
   { to: '/orders', label: 'Commandes', icon: ShoppingBag },
+  { to: '/admin/feedback', label: 'Feedback / Avis', icon: MessageSquare },
   { to: '/finances', label: 'Finances', icon: CircleDollarSign },
 ];
 
@@ -26,9 +32,11 @@ export default function Sidebar() {
   return (
     <aside className="w-64 bg-ink-black text-white min-h-screen flex flex-col">
       <div className="p-6 flex items-center gap-3 border-b border-white/10">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-yellow to-brand-dark flex items-center justify-center">
-          <span className="font-black text-black text-lg">H</span>
-        </div>
+        <img
+          src="/images/hawjeyek-logo.png"
+          alt="Logo HawJeyek"
+          className="h-10 w-10 shrink-0 rounded-full object-contain"
+        />
         <div>
           <p className="font-black text-lg leading-tight">HawJeyek</p>
           <p className="text-xs text-gray-400 font-medium">Admin Panel</p>

@@ -7,16 +7,23 @@ import {
   Store as StoreIcon,
   Truck,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   fetchFinances,
-  payoutCourier,
   payoutStore,
   updateStoreCommission,
 } from '../api/finances.api';
+import {
+  payCourier,
+  resetCourier,
+  updateRestaurantCommission,
+} from '../api/deliveryZones.api';
+import { fetchStores } from '../api/admin.api';
 import type {
   CourierFinance,
   StoreFinance,
 } from '../api/finances.api';
+import type { Store } from '../api/types';
 
 function formatCurrency(value: number): string {
   return `${value.toLocaleString('fr-TN', {
@@ -35,10 +42,14 @@ function getErrorMessage(error: unknown): string {
 
 export default function FinancesPage() {
   const [stores, setStores] = useState<StoreFinance[]>([]);
+  const [restaurants, setRestaurants] = useState<Store[]>([]);
   const [couriers, setCouriers] = useState<CourierFinance[]>([]);
   const [commissionRates, setCommissionRates] = useState<Record<string, string>>(
     {},
   );
+  const [restaurantCommissionDrafts, setRestaurantCommissionDrafts] = useState<
+    Record<string, string>
+  >({});
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -48,11 +59,23 @@ export default function FinancesPage() {
   useEffect(() => {
     let active = true;
 
-    fetchFinances()
-      .then((data) => {
+    Promise.all([
+      fetchFinances(),
+      fetchStores({ type: 'restaurant', limit: 500 }),
+    ])
+      .then(([data, restaurantList]) => {
         if (!active) return;
         setStores(data.stores);
         setCouriers(data.couriers);
+        setRestaurants(restaurantList);
+        setRestaurantCommissionDrafts(
+          Object.fromEntries(
+            restaurantList.map((restaurant) => [
+              restaurant._id,
+              String(restaurant.commissionPercent ?? 0),
+            ]),
+          ),
+        );
         setCommissionRates(
           Object.fromEntries(
             data.stores.map((store) => [
@@ -131,11 +154,65 @@ export default function FinancesPage() {
     }
   };
 
+  const saveRestaurantCommission = async (restaurant: Store) => {
+    const rawValue =
+      restaurantCommissionDrafts[restaurant._id]?.trim() ?? '';
+    const commissionPercent = Number(rawValue);
+    if (
+      rawValue === '' ||
+      !Number.isFinite(commissionPercent) ||
+      commissionPercent < 0 ||
+      commissionPercent > 100
+    ) {
+      setError('La commission doit être comprise entre 0 et 100 %.');
+      return;
+    }
+
+    setBusyAction(`restaurant:${restaurant._id}`);
+    setError('');
+    setNotice('');
+    try {
+      await updateRestaurantCommission(restaurant._id, commissionPercent);
+      setNotice(`Commission mise à jour pour ${restaurant.name}.`);
+      refetch();
+    } catch (saveError: unknown) {
+      setError(getErrorMessage(saveError));
+      setBusyAction(null);
+    }
+  };
+
   const settleCourier = async (courier: CourierFinance) => {
+    const rawAmount = window.prompt(
+      `Montant à payer à ${courier.courierName} (maximum ${formatCurrency(
+        courier.pendingEarnings,
+      )})`,
+      courier.pendingEarnings.toFixed(2),
+    );
+    if (rawAmount === null) return;
+    const amount = Number(rawAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > courier.pendingEarnings) {
+      setError('Le montant doit être supérieur à 0 et ne pas dépasser le solde à payer.');
+      return;
+    }
+
+    setBusyAction(`courier:${courier.courierId}`);
+    setError('');
+    setNotice('');
+    try {
+      await payCourier(courier.courierId, amount);
+      setNotice(`${formatCurrency(amount)} payés à ${courier.courierName}.`);
+      refetch();
+    } catch (payoutError: unknown) {
+      setError(getErrorMessage(payoutError));
+      setBusyAction(null);
+    }
+  };
+
+  const resetCourierBalance = async (courier: CourierFinance) => {
     const confirmed = window.confirm(
-      `Marquer les gains de ${courier.courierName} (${formatCurrency(
-        courier.totalEarnings,
-      )}) comme réglés ?`,
+      `Remettre à zéro les ${formatCurrency(
+        courier.pendingEarnings,
+      )} dus à ${courier.courierName} ?`,
     );
     if (!confirmed) return;
 
@@ -143,11 +220,11 @@ export default function FinancesPage() {
     setError('');
     setNotice('');
     try {
-      await payoutCourier(courier.courierId);
-      setNotice(`Solde de ${courier.courierName} marqué comme réglé.`);
+      await resetCourier(courier.courierId);
+      setNotice(`Solde en attente de ${courier.courierName} remis à zéro.`);
       refetch();
-    } catch (payoutError: unknown) {
-      setError(getErrorMessage(payoutError));
+    } catch (resetError: unknown) {
+      setError(getErrorMessage(resetError));
       setBusyAction(null);
     }
   };
@@ -195,6 +272,97 @@ export default function FinancesPage() {
         </div>
       ) : (
         <>
+          <section className="space-y-4">
+            <div className="flex items-center gap-3">
+              <StoreIcon className="text-brand-dark" size={22} />
+              <h2 className="text-xl font-black text-gray-900">
+                Restaurants & commissions
+              </h2>
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
+              <table className="min-w-[850px] w-full text-sm">
+                <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
+                  <tr>
+                    <th className="px-4 py-3">Restaurant</th>
+                    <th className="px-4 py-3">Propriétaire</th>
+                    <th className="px-4 py-3">Commission</th>
+                    <th className="px-4 py-3 text-right">Détail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {restaurants.map((restaurant) => {
+                    const busy =
+                      busyAction === `restaurant:${restaurant._id}`;
+                    return (
+                      <tr key={restaurant._id} className="border-t border-gray-100">
+                        <td className="px-4 py-4 font-bold text-gray-900">
+                          {restaurant.name}
+                        </td>
+                        <td className="px-4 py-4">
+                          {restaurant.ownerId?.name ?? 'Non assigné'}
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="flex items-center gap-2">
+                            <input
+                              aria-label={`Commission pour ${restaurant.name}`}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.1"
+                              value={
+                                restaurantCommissionDrafts[restaurant._id] ??
+                                String(restaurant.commissionPercent ?? 0)
+                              }
+                              onChange={(event) =>
+                                setRestaurantCommissionDrafts((drafts) => ({
+                                  ...drafts,
+                                  [restaurant._id]: event.target.value,
+                                }))
+                              }
+                              className="w-24 rounded-lg border border-gray-200 px-2 py-1.5"
+                            />
+                            <span className="text-gray-500">%</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void saveRestaurantCommission(restaurant)
+                              }
+                              disabled={busyAction !== null || loading}
+                              aria-label={`Enregistrer la commission de ${restaurant.name}`}
+                              className="rounded-lg p-2 text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                            >
+                              <Save size={16} />
+                            </button>
+                            {busy && (
+                              <span className="text-xs text-gray-500">
+                                Enregistrement…
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-right">
+                          <Link
+                            to={`/admin/finances/${encodeURIComponent(restaurant._id)}`}
+                            className="font-bold text-blue-700 hover:underline"
+                          >
+                            Voir les finances
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!loading && restaurants.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-10 text-center text-gray-500">
+                        Aucun restaurant.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <section className="space-y-4">
             <div className="flex items-center gap-3">
               <StoreIcon className="text-brand-dark" size={22} />
@@ -303,12 +471,13 @@ export default function FinancesPage() {
               <h2 className="text-xl font-black text-gray-900">Livreurs</h2>
             </div>
             <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-              <table className="min-w-[700px] w-full text-sm">
+              <table className="min-w-[900px] w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                   <tr>
                     <th className="px-4 py-3">Livreur</th>
                     <th className="px-4 py-3 text-right">Commandes livrées</th>
-                    <th className="px-4 py-3 text-right">Total gains</th>
+                    <th className="px-4 py-3 text-right">À payer</th>
+                    <th className="px-4 py-3 text-right">Déjà payé</th>
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -326,18 +495,37 @@ export default function FinancesPage() {
                         <td className="px-4 py-4 text-right">
                           {courier.orderCount}
                         </td>
+                        <td className="px-4 py-4 text-right font-semibold text-brand-dark">
+                          {formatCurrency(courier.pendingEarnings)}
+                        </td>
                         <td className="px-4 py-4 text-right font-semibold">
-                          {formatCurrency(courier.totalEarnings)}
+                          {formatCurrency(courier.totalPaidEarnings)}
                         </td>
                         <td className="px-4 py-4 text-right">
                           <button
                             type="button"
                             onClick={() => settleCourier(courier)}
-                            disabled={busyAction !== null || loading}
+                            disabled={
+                              busyAction !== null ||
+                              loading ||
+                              courier.pendingEarnings <= 0
+                            }
                             className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-brand-yellow px-3 py-2 font-bold text-black hover:brightness-95 disabled:opacity-50"
                           >
                             <CircleDollarSign size={16} />
-                            {busy ? 'Traitement…' : 'Régler & Reset'}
+                            {busy ? 'Traitement…' : 'Payer'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => resetCourierBalance(courier)}
+                            disabled={
+                              busyAction !== null ||
+                              loading ||
+                              courier.pendingEarnings <= 0
+                            }
+                            className="ml-2 whitespace-nowrap rounded-lg border border-gray-300 px-3 py-2 font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            Reset
                           </button>
                         </td>
                       </tr>
@@ -346,7 +534,7 @@ export default function FinancesPage() {
                   {!loading && couriers.length === 0 && (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-4 py-10 text-center text-gray-500"
                       >
                         Aucun solde de livreur à régler.

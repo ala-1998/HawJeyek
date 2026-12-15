@@ -24,8 +24,9 @@ export interface Store {
   ratingCount: number;
   deliveryFee: number;
   commissionRate: number;
+  commissionPercent: number;
   deliveryTimeMin: number;
-  ownerId?: User;
+  ownerId?: User | null;
   createdAt: string;
 }
 
@@ -38,6 +39,32 @@ export interface MenuItem {
   image: string;
   category: string;
   isAvailable: boolean;
+  options?: MenuOptionGroup[];
+}
+
+export interface MenuOptionChoice {
+  name: string;
+  price: number;
+  isActive: boolean;
+}
+
+export interface MenuOptionGroup {
+  name: string;
+  required: boolean;
+  multiSelect: boolean;
+  minSelectable: number;
+  maxSelectable: number;
+  choices: MenuOptionChoice[];
+}
+
+export interface MenuItemInput {
+  name: string;
+  description: string;
+  price: number;
+  image: string;
+  category: string;
+  isAvailable: boolean;
+  options: MenuOptionGroup[];
 }
 
 export interface Order {
@@ -67,6 +94,12 @@ export interface AdminStats {
     today: number;
     month: number;
   };
+  onDemandDeliveries: {
+    total: number;
+    today: number;
+    month: number;
+  };
+  zones: number;
   revenue: {
     total: number;
     today: number;

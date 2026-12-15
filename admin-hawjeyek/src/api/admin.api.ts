@@ -1,5 +1,12 @@
 import { apiClient } from './client';
-import type { AdminStats, MenuItem, Order, Store, User } from './types';
+import type {
+  AdminStats,
+  MenuItem,
+  MenuItemInput,
+  Order,
+  Store,
+  User,
+} from './types';
 
 // ---------- Stats ----------
 
@@ -40,6 +47,7 @@ export async function updateUserRole(
 export async function fetchStores(params?: {
   type?: string;
   search?: string;
+  limit?: number;
 }): Promise<Store[]> {
   const { data } = await apiClient.get<{ data: Store[] }>('/admin/stores', {
     params,
@@ -107,6 +115,47 @@ export async function createItem(payload: {
     payload,
   );
   return data.data;
+}
+
+export async function fetchAdminStoreMenu(
+  storeId: string,
+): Promise<MenuItem[]> {
+  const { data } = await apiClient.get<{ data: MenuItem[] }>(
+    `/admin/stores/${encodeURIComponent(storeId)}/menu`,
+  );
+  return data.data;
+}
+
+export async function createAdminStoreMenuItem(
+  storeId: string,
+  payload: MenuItemInput,
+): Promise<MenuItem> {
+  const { data } = await apiClient.post<{ data: MenuItem }>(
+    `/admin/stores/${encodeURIComponent(storeId)}/menu`,
+    payload,
+  );
+  return data.data;
+}
+
+export async function updateAdminStoreMenuItem(
+  storeId: string,
+  itemId: string,
+  payload: MenuItemInput,
+): Promise<MenuItem> {
+  const { data } = await apiClient.put<{ data: MenuItem }>(
+    `/admin/stores/${encodeURIComponent(storeId)}/menu/${encodeURIComponent(itemId)}`,
+    payload,
+  );
+  return data.data;
+}
+
+export async function deleteAdminStoreMenuItem(
+  storeId: string,
+  itemId: string,
+): Promise<void> {
+  await apiClient.delete(
+    `/admin/stores/${encodeURIComponent(storeId)}/menu/${encodeURIComponent(itemId)}`,
+  );
 }
 
 // ---------- Orders ----------

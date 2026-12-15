@@ -1,5 +1,20 @@
 import { apiClient } from './client';
 
+export interface CategoryOptionChoice {
+  name: string;
+  price: number;
+  isActive: boolean;
+}
+
+export interface CategoryOptionGroup {
+  name: string;
+  required: boolean;
+  multiSelect: boolean;
+  minSelectable: number;
+  maxSelectable: number;
+  choices: CategoryOptionChoice[];
+}
+
 export interface CategoryItem {
   _id: string;
   storeId: string;
@@ -9,6 +24,7 @@ export interface CategoryItem {
   image: string;
   category: string;
   isAvailable: boolean;
+  options: CategoryOptionGroup[];
   createdAt: string;
 }
 
@@ -47,6 +63,7 @@ export async function addItemToCategory(
     price: number;
     image?: string;
     isAvailable?: boolean;
+    options?: CategoryOptionGroup[];
   },
 ): Promise<CategoryItem> {
   const { data } = await apiClient.post<{ data: CategoryItem }>(

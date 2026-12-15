@@ -94,9 +94,16 @@ export default function RegisterPage() {
           </Link>
 
           <header className="mb-7 mt-5 text-center">
-            <p className="m-0 text-[32px] font-black leading-tight tracking-[-0.8px] text-brand-dark">
-              HawJeyek
-            </p>
+            <div className="flex items-center justify-center gap-3">
+              <img
+                src="/images/hawjeyek-logo.png"
+                alt="Logo HawJeyek"
+                className="h-10 w-10 rounded-full object-contain"
+              />
+              <p className="m-0 text-[32px] font-black leading-tight tracking-[-0.8px] text-brand-dark">
+                HawJeyek
+              </p>
+            </div>
             <p className="mb-0 mt-2 text-sm font-medium text-[#757575]">
               Créez votre compte
             </p>

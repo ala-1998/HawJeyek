@@ -17,7 +17,7 @@ messaging.onBackgroundMessage((payload) => {
   const title = payload.notification?.title ?? 'HawJeyek';
   const options = {
     body: payload.notification?.body ?? '',
-    icon: '/favicon.svg',
+    icon: '/images/hawjeyek-logo.png',
     data: payload.data ?? {},
   };
 

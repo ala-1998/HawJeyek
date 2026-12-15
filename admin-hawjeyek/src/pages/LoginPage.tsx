@@ -34,9 +34,11 @@ export default function LoginPage() {
       <div className="bg-white rounded-3xl shadow-2xl p-10 w-full max-w-md">
         {/* Logo */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-brand-yellow to-brand-dark flex items-center justify-center shadow-lg">
-            <span className="font-black text-black text-3xl">H</span>
-          </div>
+          <img
+            src="/images/hawjeyek-logo.png"
+            alt="Logo HawJeyek"
+            className="h-20 w-20 rounded-full object-contain shadow-lg"
+          />
           <h1 className="text-2xl font-black mt-4">HawJeyek Admin</h1>
           <p className="text-sm text-gray-500 mt-1">
             Connectez-vous pour continuer

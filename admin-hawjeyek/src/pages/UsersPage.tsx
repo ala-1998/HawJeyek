@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { fetchUsers, deleteUser, updateUserRole } from '../api/admin.api';
+import { resetUserPassword } from '../api/users.api';
 import type { User } from '../api/types';
-import { Trash2 } from 'lucide-react';
+import { KeyRound, Trash2 } from 'lucide-react';
+import AdminAccounts from '../components/AdminAccounts';
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -10,15 +12,24 @@ export default function UsersPage() {
   const [appliedSearch, setAppliedSearch] = useState('');
   const [role, setRole] = useState('all');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
     fetchUsers({ search: appliedSearch, role })
       .then((data) => {
-        if (active) setUsers(data);
+        if (active) {
+          setUsers(data);
+          setError('');
+        }
       })
       .catch((error: unknown) => {
-        if (active) console.error('Load error:', error);
+        if (active) {
+          setError(error instanceof Error ? error.message : 'Impossible de charger les utilisateurs.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -36,13 +47,35 @@ export default function UsersPage() {
 
   async function handleDelete(id: string, name: string) {
     if (!confirm(`Supprimer ${name} ? Cette action est irréversible.`)) return;
-    await deleteUser(id);
-    refresh();
+    try {
+      await deleteUser(id);
+      refresh();
+    } catch (actionError: unknown) {
+      setError(actionError instanceof Error ? actionError.message : 'Impossible de supprimer cet utilisateur.');
+    }
   }
 
   async function handleRoleChange(id: string, newRole: string) {
-    await updateUserRole(id, newRole);
-    refresh();
+    try {
+      await updateUserRole(id, newRole);
+      refresh();
+    } catch (actionError: unknown) {
+      setError(actionError instanceof Error ? actionError.message : 'Impossible de modifier le rôle.');
+    }
+  }
+
+  async function handleResetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!resetTarget) return;
+    try {
+      await resetUserPassword(resetTarget._id, newPassword);
+      setNotice(`Mot de passe réinitialisé pour ${resetTarget.name}.`);
+      setError('');
+      setResetTarget(null);
+      setNewPassword('');
+    } catch (actionError: unknown) {
+      setError(actionError instanceof Error ? actionError.message : 'Impossible de réinitialiser le mot de passe.');
+    }
   }
 
   const roleColors: Record<string, string> = {
@@ -54,12 +87,25 @@ export default function UsersPage() {
 
   return (
     <div>
+      <AdminAccounts onCreated={refresh} />
+
       <div className="flex justify-between items-center mb-8">
         <div>
           <h1 className="text-3xl font-black">Utilisateurs</h1>
           <p className="text-gray-500 mt-1">{users.length} utilisateurs</p>
         </div>
       </div>
+
+      {error && (
+        <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="mb-4 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-700" role="status">
+          {notice}
+        </p>
+      )}
 
       {/* Filtres */}
       <div className="flex gap-3 mb-6">
@@ -141,6 +187,20 @@ export default function UsersPage() {
                     </select>
                   </td>
                   <td className="px-6 py-4 text-right">
+                    {user.role !== 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetTarget(user);
+                          setNewPassword('');
+                          setError('');
+                        }}
+                        className="mr-2 inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm font-bold text-brand-dark hover:bg-brand-yellow/20"
+                      >
+                        <KeyRound size={16} />
+                        Réinitialiser le mot de passe
+                      </button>
+                    )}
                     <button
                       onClick={() => handleDelete(user._id, user.name)}
                       className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
@@ -154,6 +214,51 @@ export default function UsersPage() {
           </table>
         )}
       </div>
+
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reset-password-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 id="reset-password-title" className="mb-4 text-xl font-black">
+              Réinitialiser le mot de passe
+            </h2>
+            <p className="mb-4 text-sm text-gray-600">{resetTarget.name}</p>
+            <form onSubmit={(event) => void handleResetPassword(event)} className="space-y-4">
+              <label className="block text-sm font-bold">
+                Nouveau mot de passe
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-200 px-3 font-medium outline-none focus:border-brand-yellow"
+                />
+              </label>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="min-h-11 rounded-lg border border-gray-200 px-4 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-11 rounded-lg bg-ink-black px-4 font-bold text-brand-yellow"
+                >
+                  Enregistrer
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

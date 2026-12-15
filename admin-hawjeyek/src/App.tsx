@@ -2,18 +2,27 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/auth.store';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
+import AdminDashboard from './pages/AdminDashboard';
+import AdminZonesPage from './pages/AdminZonesPage';
 import UsersPage from './pages/UsersPage';
 import CategoriesPage from './pages/CategoriesPage';
 import CategoryDetailPage from './pages/CategoryDetailPage';
 import OrdersPage from './pages/OrdersPage';
 import PromotionsPage from './pages/PromotionsPage';
-import FinancesPage from './pages/FinancesPage';
 import PromoCodesPage from './pages/PromoCodesPage';
+import AdminRestaurantsPage from './pages/AdminRestaurantsPage';
+import FinancesPage from './pages/FinancesPage';
+import RestaurantFinanceDetailPage from './pages/RestaurantFinanceDetailPage';
+import FeedbackPage from './pages/FeedbackPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuth = useAuthStore((s) => s.isAuthenticated);
-  return isAuth ? <>{children}</> : <Navigate to="/login" replace />;
+  const user = useAuthStore((s) => s.user);
+  return isAuth && user?.role === 'admin' ? (
+    <>{children}</>
+  ) : (
+    <Navigate to="/login" replace />
+  );
 }
 
 export default function App() {
@@ -28,7 +37,10 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<Navigate to="/admin" replace />} />
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/zones" element={<AdminZonesPage />} />
+          <Route path="/admin/restaurants" element={<AdminRestaurantsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/categories/:type" element={<CategoryDetailPage />} />
@@ -36,6 +48,11 @@ export default function App() {
           <Route path="/promo-codes" element={<PromoCodesPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/finances" element={<FinancesPage />} />
+          <Route
+            path="/admin/finances/:storeId"
+            element={<RestaurantFinanceDetailPage />}
+          />
+          <Route path="/admin/feedback" element={<FeedbackPage />} />
         </Route>
       </Routes>
     </BrowserRouter>
