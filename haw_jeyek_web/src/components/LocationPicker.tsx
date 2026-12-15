@@ -10,6 +10,7 @@ import {
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import { KELIBIA_CENTER, KELIBIA_LABEL } from '../utils/location';
 import 'leaflet/dist/leaflet.css';
 
 export interface LocationSelection {
@@ -37,7 +38,6 @@ interface NominatimReverseResult {
   error?: string;
 }
 
-const TUNIS_CENTER = { lat: 36.8065, lng: 10.1815 };
 const MAX_ADDRESS_LENGTH = 500;
 const REQUEST_INTERVAL_MS = 1100;
 const NOMINATIM_BASE_URL = (
@@ -138,7 +138,7 @@ export default function LocationPicker({
   const [point, setPoint] = useState(() =>
     initialValue
       ? { lat: initialValue.lat, lng: initialValue.lng }
-      : TUNIS_CENTER,
+      : KELIBIA_CENTER,
   );
   const [address, setAddress] = useState(initialValue?.address ?? '');
   const [searchText, setSearchText] = useState('');
@@ -344,7 +344,7 @@ export default function LocationPicker({
                 maxLength={250}
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Ex. Avenue Habib Bourguiba, Tunis"
+                placeholder={`Ex. Centre-ville, ${KELIBIA_LABEL}`}
                 className="min-h-12 min-w-0 flex-1 rounded-xl border border-surface bg-bg px-3 text-sm outline-none focus:border-brand-yellow focus:ring-2 focus:ring-brand-yellow/30"
               />
               <button

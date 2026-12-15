@@ -3,6 +3,12 @@ export interface Coordinates {
   lng: number;
 }
 
+export const KELIBIA_CENTER: Coordinates = {
+  lat: 36.84752,
+  lng: 11.090516,
+};
+export const KELIBIA_LABEL = 'Kélibia';
+
 export function distanceInKilometers(
   from: Coordinates,
   to: Coordinates,
