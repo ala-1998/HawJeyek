@@ -473,6 +473,7 @@ export default function CourierActiveDeliveryPage() {
               conversationType="order"
               conversationId={order._id}
               otherName={order.customerId.name}
+              otherAvatar={order.customerId.avatar}
             />
           </div>
         )}

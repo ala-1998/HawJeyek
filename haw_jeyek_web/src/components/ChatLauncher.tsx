@@ -11,12 +11,14 @@ interface ChatLauncherProps {
   conversationType: ChatConversationType;
   conversationId: string;
   otherName: string;
+  otherAvatar?: string;
 }
 
 export default function ChatLauncher({
   conversationType,
   conversationId,
   otherName,
+  otherAvatar,
 }: ChatLauncherProps) {
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
@@ -169,6 +171,7 @@ export default function ChatLauncher({
           conversationType={conversationType}
           conversationId={conversationId}
           otherName={otherName}
+          otherAvatar={otherAvatar}
           onClose={() => setIsOpen(false)}
           onRead={clearUnread}
         />

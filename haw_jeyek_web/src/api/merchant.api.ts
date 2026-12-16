@@ -81,6 +81,7 @@ export interface MerchantOrder {
   courierId?: {
     name?: string;
     phone?: string;
+    avatar?: string;
   } | null;
   deliveryAddress?: {
     address?: string;

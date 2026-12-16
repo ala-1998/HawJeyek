@@ -43,7 +43,12 @@ const receiveImage: RequestHandler = (req, res, next) => {
 
 router.use(authenticate);
 
-router.post('/', authorize('admin', 'merchant'), receiveImage, uploadImage);
+router.post(
+  '/',
+  authorize('admin', 'merchant', 'client', 'courier'),
+  receiveImage,
+  uploadImage,
+);
 router.delete('/:publicId', deleteImage);
 
 export default router;

@@ -29,6 +29,7 @@ export interface CreateCourierInput {
   email: string;
   phone: string;
   password: string;
+  avatar: string;
 }
 
 interface ApiResponse<T> {

@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/auth.store';
 import { useCartStore } from '../store/cart.store';
 import { useToastStore } from '../store/toast.store';
+import Avatar from '../components/Avatar';
+import ImageUploader from '../components/ImageUploader';
+import { updateMyAvatar } from '../api/user.api';
 
 type ProfileIconName =
   | 'person'
@@ -166,6 +169,7 @@ function SettingsCard({ children }: { children: ReactNode }) {
 export default function ProfilePage() {
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
+  const updateUser = useAuthStore((state) => state.updateUser);
   const clearCart = useCartStore((state) => state.clear);
   const showToast = useToastStore((state) => state.show);
   const navigate = useNavigate();
@@ -175,6 +179,7 @@ export default function ProfilePage() {
   );
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [avatarSaving, setAvatarSaving] = useState(false);
 
   const selectedLanguage =
     languages.find((option) => option.code === language) ?? languages[0];
@@ -193,14 +198,46 @@ export default function ProfilePage() {
     navigate('/login', { replace: true });
   }
 
+  async function saveAvatar(avatar: string) {
+    setAvatarSaving(true);
+    try {
+      const updatedUser = await updateMyAvatar(avatar);
+      updateUser(updatedUser);
+      showToast('Photo de profil mise à jour.');
+    } catch (error) {
+      const message =
+        typeof error === 'object' &&
+        error !== null &&
+        'response' in error &&
+        typeof error.response === 'object' &&
+        error.response !== null &&
+        'data' in error.response &&
+        typeof error.response.data === 'object' &&
+        error.response.data !== null &&
+        'message' in error.response.data &&
+        typeof error.response.data.message === 'string'
+          ? error.response.data.message
+          : error instanceof Error
+            ? error.message
+            : 'Impossible de mettre à jour la photo de profil.';
+      showToast(message, 'error');
+      throw error;
+    } finally {
+      setAvatarSaving(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-bg pb-8 text-ink-black">
       <header className="rounded-b-[40px] bg-white px-5 pb-[30px] pt-[70px] shadow-[0_10px_20px_rgba(0,0,0,0.03)]">
         <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
           <div className="rounded-full bg-gradient-to-br from-brand-yellow via-brand-orange to-brand-dark p-1 shadow-[0_6px_20px_rgba(255,193,7,0.35)]">
-            <div className="grid h-[92px] w-[92px] place-items-center rounded-full bg-white text-[40px] font-black text-brand-dark">
-              {user?.name?.slice(0, 1).toUpperCase() || '?'}
-            </div>
+            <Avatar
+              src={user?.avatar}
+              name={user?.name ?? 'Client'}
+              size="lg"
+              className="bg-white text-brand-dark"
+            />
           </div>
           <h1 className="mt-4 text-2xl font-black tracking-tight">
             {user?.name ?? 'Client'}
@@ -211,6 +248,18 @@ export default function ProfilePage() {
           <span className="mt-4 rounded-full bg-ink-black px-4 py-2 text-xs font-black tracking-wider text-brand-yellow">
             CLIENT
           </span>
+          <div className="mt-5 w-full max-w-xs text-left">
+            <ImageUploader
+              imageUrl={user?.avatar}
+              onUploadSuccess={saveAvatar}
+              buttonLabel="Changer ma photo"
+            />
+            {avatarSaving && (
+              <p className="mt-2 text-center text-xs font-semibold text-text-secondary" role="status">
+                Mise à jour du profil...
+              </p>
+            )}
+          </div>
         </div>
       </header>
 

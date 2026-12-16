@@ -295,7 +295,7 @@ export const getActiveOrder = async (
         'storeId',
         'name address location phone type ownerId image',
       )
-      .populate('customerId', 'name phone');
+      .populate('customerId', 'name phone avatar');
 
     res.status(200).json({
       success: true,

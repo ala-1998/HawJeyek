@@ -10,16 +10,16 @@ import { getPricingConfig } from '../src/services/deliveryPricingService';
 const deliveryZones = [
   {
     name: 'Kélibia centre',
-    lat: 36.847486,
-    lng: 11.090566,
+    lat: 36.8475076,
+    lng: 11.0905574,
     radiusKm: 1.5,
     price: 3,
     isActive: true,
   },
   {
     name: 'Kélibia élargie',
-    lat: 36.847486,
-    lng: 11.090566,
+    lat: 36.8475076,
+    lng: 11.0905574,
     radiusKm: 5,
     price: 4,
     isActive: true,

@@ -13,11 +13,13 @@ import {
   type OrderSocket,
 } from '../api/socket';
 import { useAuthStore } from '../store/auth.store';
+import Avatar from './Avatar';
 
 interface ChatModalProps {
   conversationType: ChatConversationType;
   conversationId: string;
   otherName: string;
+  otherAvatar?: string;
   onClose: () => void;
   onRead: () => void;
 }
@@ -75,6 +77,7 @@ export default function ChatModal({
   conversationType,
   conversationId,
   otherName,
+  otherAvatar,
   onClose,
   onRead,
 }: ChatModalProps) {
@@ -294,20 +297,7 @@ export default function ChatModal({
         className="flex h-[min(86vh,720px)] w-full max-w-lg flex-col overflow-hidden rounded-t-[24px] bg-[#F5F5F5] shadow-2xl sm:rounded-[24px]"
       >
         <header className="flex items-center gap-3 bg-white px-4 py-3 shadow-sm">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-yellow to-brand-orange text-ink-black">
-            <svg
-              aria-hidden="true"
-              className="h-5 w-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z" />
-            </svg>
-          </span>
+          <Avatar src={otherAvatar} name={otherName} size="md" />
           <div className="min-w-0 flex-1">
             <h2
               id="hawjeyek-chat-title"
@@ -388,9 +378,7 @@ export default function ChatModal({
                       }`}
                     >
                       {!mine && (
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-yellow to-brand-orange text-xs font-black text-ink-black">
-                          {otherName.slice(0, 1).toUpperCase()}
-                        </span>
+                        <Avatar src={otherAvatar} name={otherName} size="sm" />
                       )}
                       <div
                         className={`max-w-[78%] rounded-[18px] px-3.5 py-2.5 shadow-sm ${

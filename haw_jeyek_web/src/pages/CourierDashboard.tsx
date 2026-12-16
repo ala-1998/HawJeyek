@@ -27,6 +27,7 @@ import {
 } from '../api/socket';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
+import Avatar from '../components/Avatar';
 
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ message?: unknown }>(error)) {
@@ -46,6 +47,7 @@ function formatPrice(price: number): string {
 export default function CourierDashboard() {
   const navigate = useNavigate();
   const token = useAuthStore((state) => state.token);
+  const user = useAuthStore((state) => state.user);
   const showToast = useToastStore((state) => state.show);
 
   const [stats, setStats] = useState<CourierStats | null>(null);
@@ -300,13 +302,11 @@ export default function CourierDashboard() {
     <main className="min-h-screen bg-bg px-5 pb-8 pt-3 text-ink-black">
       <div className="mx-auto max-w-2xl">
         <header className="flex items-center gap-3.5">
-          <div className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-yellow via-brand-orange to-brand-dark shadow-[0_6px_20px_rgba(255,193,7,0.35)]">
-            <DashboardIcon name="person" className="h-[26px] w-[26px]" />
-          </div>
+          <Avatar src={user?.avatar} name={user?.name ?? 'Livreur'} size="md" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-text-tertiary">Bonjour,</p>
             <h1 className="mt-0.5 text-lg font-black leading-tight">
-              Prêt à livrer ?
+              {user?.name ?? 'Prêt à livrer ?'}
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-1 rounded-xl bg-white px-2.5 py-2">

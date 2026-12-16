@@ -11,7 +11,7 @@ import {
   type OnDemandDelivery,
   type OnDemandOffer,
 } from '../api/on-demand.api';
-import ImageWithFallback from '../components/ImageWithFallback';
+import Avatar from '../components/Avatar';
 import ChatLauncher from '../components/ChatLauncher';
 import OnDemandRatingModal from '../components/OnDemandRatingModal';
 import {
@@ -177,16 +177,7 @@ function OfferCard({
   return (
     <article className="rounded-[18px] border border-surface bg-white p-4 shadow-[0_3px_12px_rgba(0,0,0,0.04)]">
       <div className="flex items-start gap-3">
-        <ImageWithFallback
-          src={avatar}
-          alt=""
-          className="h-12 w-12 shrink-0 rounded-full object-cover"
-          fallback={
-            <span className="grid h-full w-full place-items-center rounded-full bg-surface text-lg font-black text-text-secondary">
-              {courierName.slice(0, 1).toUpperCase()}
-            </span>
-          }
-        />
+        <Avatar src={avatar} name={courierName} size="md" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-black">{courierName}</p>
           <p className="mt-1 text-xs font-semibold text-text-secondary">
@@ -485,6 +476,7 @@ export default function OnDemandDetailPage() {
                 conversationType="on_demand"
                 conversationId={delivery._id}
                 otherName={courier.name ?? 'Livreur'}
+                otherAvatar={courier.avatar}
               />
             </div>
           )}
@@ -722,9 +714,16 @@ export default function OnDemandDetailPage() {
                   <p className="text-xs font-extrabold text-ink-black">
                     Votre livreur
                   </p>
-                  <p className="mt-1 text-lg font-black text-ink-black">
-                    {courier?.name ?? 'Livreur assigné'}
-                  </p>
+                  <div className="mt-2 flex items-center gap-3">
+                    <Avatar
+                      src={courier?.avatar}
+                      name={courier?.name ?? 'Livreur assigné'}
+                      size="md"
+                    />
+                    <p className="text-lg font-black text-ink-black">
+                      {courier?.name ?? 'Livreur assigné'}
+                    </p>
+                  </div>
                   {typeof delivery.finalPrice === 'number' && (
                     <p className="mt-1 text-xl font-black text-ink-black">
                       {delivery.finalPrice.toFixed(2)} DT

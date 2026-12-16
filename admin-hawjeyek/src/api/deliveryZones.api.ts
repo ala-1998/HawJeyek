@@ -25,6 +25,7 @@ export interface PricingConfig {
 export interface AdminFinanceCourier {
   _id: string;
   name: string;
+  avatar?: string;
   pendingEarnings: number;
   totalPaidEarnings: number;
 }

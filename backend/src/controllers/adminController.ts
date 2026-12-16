@@ -676,7 +676,7 @@ export const listAllOrders = async (
     const orders = await Order.find(filter as any)
       .populate('storeId', 'name type')
       .populate('customerId', 'name email')
-      .populate('courierId', 'name email')
+      .populate('courierId', 'name email avatar')
       .sort({ createdAt: -1 })
       .limit(Math.min(parseInt(limit, 10), 500));
 
@@ -842,7 +842,7 @@ export const getAdminFinances = async (
         },
       ]),
       User.find({ role: 'courier' })
-        .select('name pendingEarnings totalPaidEarnings')
+        .select('name avatar pendingEarnings totalPaidEarnings')
         .sort({ name: 1 })
         .lean(),
     ]);
@@ -877,6 +877,7 @@ export const getAdminFinances = async (
       return {
         _id: courier._id.toString(),
         name: courier.name,
+        avatar: courier.avatar,
         pendingEarnings,
         totalPaidEarnings: roundCurrency(
           Number(courier.totalPaidEarnings) || 0,

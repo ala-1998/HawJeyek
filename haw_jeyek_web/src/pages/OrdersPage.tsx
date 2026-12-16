@@ -9,6 +9,7 @@ import {
 import { fetchRestaurantMenu } from '../api/store.api';
 import type { RestaurantMenuItem } from '../api/store.api';
 import ImageWithFallback from '../components/ImageWithFallback';
+import Avatar from '../components/Avatar';
 import { useCartStore, type SelectedCartOption } from '../store/cart.store';
 import { useToastStore } from '../store/toast.store';
 
@@ -266,9 +267,12 @@ function OrderCard({
 
       {isActive && order.courierId?.name && (
         <div className="mx-3.5 mt-3 flex items-center gap-2.5 rounded-[14px] bg-brand-yellow/15 p-2.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-lg">
-            🚴
-          </span>
+          <Avatar
+            src={order.courierId.avatar}
+            name={order.courierId.name}
+            size="sm"
+            className="bg-white"
+          />
           <span className="min-w-0 flex-1">
             <span className="block text-[10.5px] font-bold text-text-tertiary">
               Livreur

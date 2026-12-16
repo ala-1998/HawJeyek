@@ -12,6 +12,7 @@ import {
 import { connectSocket, disconnectSocket } from '../api/socket';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
+import Avatar from '../components/Avatar';
 
 type OrderTab = 'confirmation' | 'preparing' | 'progress';
 
@@ -674,9 +675,12 @@ function MerchantOrderCard({
 
       {order.courierId?.name && (
         <div className="mx-3.5 mt-3 flex items-center gap-2.5 rounded-[14px] bg-brand-yellow/15 p-2.5">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-brand-dark">
-            <MerchantIcon name="delivery" className="h-4 w-4" />
-          </span>
+          <Avatar
+            src={order.courierId.avatar}
+            name={order.courierId.name}
+            size="sm"
+            className="bg-white"
+          />
           <span className="min-w-0 flex-1">
             <span className="block text-[10.5px] font-bold text-text-tertiary">
               Livreur

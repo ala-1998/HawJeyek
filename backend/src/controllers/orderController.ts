@@ -769,8 +769,8 @@ export const getOrderById = async (
 
     const order = await Order.findById(req.params.id)
       .populate('storeId', 'name image address location phone type ownerId')
-      .populate('customerId', 'name phone')
-      .populate('courierId', 'name phone');
+      .populate('customerId', 'name phone avatar')
+      .populate('courierId', 'name phone avatar');
 
     if (!order) {
       res
@@ -1136,8 +1136,8 @@ export const listOrders = async (
 
     const orders = await Order.find(filter)
       .populate('storeId', 'name image address location phone type')
-      .populate('customerId', 'name phone')
-      .populate('courierId', 'name phone')
+      .populate('customerId', 'name phone avatar')
+      .populate('courierId', 'name phone avatar')
       .sort({ createdAt: -1 })
       .limit(100);
 

@@ -74,6 +74,7 @@ export interface CourierOrder {
   customerId: {
     name: string;
     phone?: string;
+    avatar?: string;
   };
   prepTimeMinutes?: number;
   readyAt?: string;
@@ -109,6 +110,7 @@ export interface CourierOnDemandAssignment extends CourierOnDemandDelivery {
   customerId: {
     name: string;
     phone?: string;
+    avatar?: string;
   };
   finalPrice?: number;
   etaMinutes?: number;

@@ -12,6 +12,7 @@ import {
   type OrderStatusEvent,
 } from '../api/socket';
 import ChatLauncher from '../components/ChatLauncher';
+import Avatar from '../components/Avatar';
 import OrderRatingModal from '../components/OrderRatingModal';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
@@ -311,9 +312,24 @@ export default function OrderTrackingPage() {
             <ChatLauncher
               conversationType="order"
               conversationId={id}
-              otherName="Livreur"
+              otherName={courierName}
+              otherAvatar={order?.courierId?.avatar}
             />
           </div>
+        )}
+
+        {hasCourier && (
+          <section className="mt-4 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm">
+            <Avatar
+              src={order?.courierId?.avatar}
+              name={courierName}
+              size="md"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-text-tertiary">Votre livreur</p>
+              <p className="truncate text-sm font-black">{courierName}</p>
+            </div>
+          </section>
         )}
 
         {connectionError && (

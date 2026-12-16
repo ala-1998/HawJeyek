@@ -10,6 +10,7 @@ import {
 } from '../api/users.api';
 import type { Store, User } from '../api/types';
 import ImageUpload from './ImageUpload';
+import Avatar from './Avatar';
 
 type AccountKind = 'merchant' | 'courier';
 type AccountForm = {
@@ -109,6 +110,7 @@ export default function AdminAccounts({
   const [couriers, setCouriers] = useState<User[]>([]);
   const [kind, setKind] = useState<AccountKind | null>(null);
   const [account, setAccount] = useState<AccountForm>(INITIAL_ACCOUNT);
+  const [courierAvatar, setCourierAvatar] = useState('');
   const [store, setStore] = useState<StoreForm>(INITIAL_STORE);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -140,6 +142,7 @@ export default function AdminAccounts({
   function openForm(accountKind: AccountKind) {
     setAccount({ ...INITIAL_ACCOUNT, password: generatePassword() });
     setStore(INITIAL_STORE);
+    setCourierAvatar('');
     setError('');
     setKind(accountKind);
   }
@@ -172,11 +175,17 @@ export default function AdminAccounts({
         await createAdminMerchant(payload);
         setNotice(`Compte marchand et restaurant créés. Mot de passe temporaire à communiquer : ${account.password}`);
       } else {
+        if (!courierAvatar) {
+          setError('La photo de profil est obligatoire pour un livreur.');
+          setSaving(false);
+          return;
+        }
         const payload: CreateCourierInput = {
           ...account,
           name: account.name.trim(),
           email: account.email.trim().toLowerCase(),
           phone: account.phone.trim(),
+          avatar: courierAvatar,
         };
         await createAdminCourier(payload);
         setNotice(`Compte livreur créé. Mot de passe temporaire à communiquer : ${account.password}`);
@@ -290,7 +299,12 @@ export default function AdminAccounts({
             <tbody className="divide-y">
               {couriers.map((courier) => (
                 <tr key={courier._id}>
-                  <td data-label="Livreur" className="px-4 py-3 font-bold">{courier.name}</td>
+                  <td data-label="Livreur" className="px-4 py-3 font-bold">
+                    <span className="flex items-center gap-3">
+                      <Avatar src={courier.avatar} name={courier.name} size="md" />
+                      {courier.name}
+                    </span>
+                  </td>
                   <td data-label="Email" className="break-all px-4 py-3">{courier.email}</td>
                   <td data-label="Téléphone" className="px-4 py-3">{courier.phone}</td>
                   <td data-label="Disponibilité" className="px-4 py-3">{courier.isAvailable ? 'Disponible' : 'Indisponible'}</td>
@@ -377,6 +391,22 @@ export default function AdminAccounts({
                   />
                   <AccountField label="Adresse" value={store.address} onChange={(value) => updateStore('address', value)} />
                 </fieldset>
+              )}
+
+              {kind === 'courier' && (
+                <div>
+                  <ImageUpload
+                    value={courierAvatar}
+                    onChange={setCourierAvatar}
+                    label="Photo de profil du livreur (obligatoire)"
+                    height="h-40"
+                  />
+                  {!courierAvatar && (
+                    <p className="mt-2 text-xs font-semibold text-text-secondary">
+                      Téléversez une photo pour pouvoir créer le compte.
+                    </p>
+                  )}
+                </div>
               )}
 
               {error && <p className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{error}</p>}

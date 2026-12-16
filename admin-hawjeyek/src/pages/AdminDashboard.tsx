@@ -19,6 +19,7 @@ import {
 } from '../api/deliveryZones.api';
 import type { AdminStats, Store } from '../api/types';
 import StatCard from '../components/StatCard';
+import Avatar from '../components/Avatar';
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -341,7 +342,12 @@ export default function AdminDashboard() {
               <tbody className="divide-y">
                 {(finances?.couriers ?? []).map((courier) => (
                   <tr key={courier._id}>
-                    <td data-label="Livreur" className="px-5 py-4 font-bold">{courier.name}</td>
+                    <td data-label="Livreur" className="px-5 py-4 font-bold">
+                      <span className="flex items-center gap-3">
+                        <Avatar src={courier.avatar} name={courier.name} size="md" />
+                        {courier.name}
+                      </span>
+                    </td>
                     <td data-label="À payer" className="px-5 py-4 font-black text-brand-dark">
                       {formatCurrency(courier.pendingEarnings)}
                     </td>

@@ -70,6 +70,7 @@ export interface ClientOrderSummary {
     _id?: string;
     name?: string;
     phone?: string;
+    avatar?: string;
   } | null;
   isReviewed?: boolean;
   reviewedTargets?: Array<'store' | 'courier'>;

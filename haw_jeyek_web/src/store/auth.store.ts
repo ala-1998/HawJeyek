@@ -7,6 +7,7 @@ export interface AuthUser {
   email: string;
   phone: string;
   role: string;
+  avatar?: string;
 }
 
 interface AuthState {
@@ -14,6 +15,7 @@ interface AuthState {
   user: AuthUser | null;
   isAuthenticated: boolean;
   login: (token: string, user: AuthUser) => void;
+  updateUser: (user: AuthUser) => void;
   logout: () => void;
 }
 
@@ -54,6 +56,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('client_token', token);
     localStorage.setItem('client_user', JSON.stringify(user));
     set({ token, user, isAuthenticated: true });
+  },
+  updateUser: (user) => {
+    localStorage.setItem('client_user', JSON.stringify(user));
+    set({ user });
   },
   logout: () => {
     localStorage.removeItem('client_token');

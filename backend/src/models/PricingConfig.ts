@@ -2,8 +2,8 @@ import { model, Schema, type Document } from 'mongoose';
 
 export const DEFAULT_PRICING_CONFIG = {
   _id: 'default',
-  referenceLat: 36.847486,
-  referenceLng: 11.090566,
+  referenceLat: 36.8475076,
+  referenceLng: 11.0905574,
   kelibiaCenterRadiusKm: 1.5,
   kelibiaExtendedRadiusKm: 5,
   kelibiaCenterPrice: 3,

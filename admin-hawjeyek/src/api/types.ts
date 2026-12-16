@@ -3,6 +3,7 @@ export interface User {
   name: string;
   email: string;
   phone: string;
+  avatar?: string;
   role: 'client' | 'courier' | 'merchant' | 'admin';
   ratingAvg?: number;
   ratingCount?: number;

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../store/auth.store';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
+import Avatar from './Avatar';
 
 export default function AppHeader() {
   const user = useAuthStore((state) => state.user);
@@ -27,24 +28,9 @@ export default function AppHeader() {
         <Link
           to="/profile"
           aria-label="Ouvrir mon profil"
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-sm font-black text-ink-black shadow-sm transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-black"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full shadow-sm transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-black"
         >
-          {user?.name?.trim().charAt(0).toUpperCase() || (
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              className="h-5 w-5"
-            >
-              <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.8" />
-              <path
-                d="M5 20c.5-3.3 3.2-5.3 7-5.3s6.5 2 7 5.3"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
+          <Avatar src={user?.avatar} name={user?.name ?? ''} size="sm" />
         </Link>
       </div>
     </header>

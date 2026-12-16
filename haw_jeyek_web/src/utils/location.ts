@@ -4,8 +4,8 @@ export interface Coordinates {
 }
 
 export const KELIBIA_CENTER: Coordinates = {
-  lat: 36.84752,
-  lng: 11.090516,
+  lat: 36.8475076,
+  lng: 11.0905574,
 };
 export const KELIBIA_LABEL = 'Kélibia';
 

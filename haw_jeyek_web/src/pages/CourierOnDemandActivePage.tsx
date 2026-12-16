@@ -193,6 +193,7 @@ export default function CourierOnDemandActivePage() {
                 conversationType="on_demand"
                 conversationId={delivery._id}
                 otherName={delivery.customerId.name}
+                otherAvatar={delivery.customerId.avatar}
               />
             </div>
           )}

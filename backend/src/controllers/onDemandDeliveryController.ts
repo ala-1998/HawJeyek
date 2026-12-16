@@ -349,7 +349,7 @@ export const listMyDeliveries = async (
       customerId: requireObjectId(user.id),
     })
       .select('+confirmationCode')
-      .populate('courierId', 'name phone ratingAvg ratingCount')
+      .populate('courierId', 'name phone avatar ratingAvg ratingCount')
       .sort({ createdAt: -1 })
       .limit(100);
     res.json({ success: true, data: deliveries });
@@ -558,7 +558,7 @@ export const listCourierAssignments = async (
       courierId: requireObjectId(user.id),
       status: { $in: activeDeliveryStatuses },
     })
-      .populate('customerId', 'name phone')
+      .populate('customerId', 'name phone avatar')
       .sort({ updatedAt: -1 })
       .limit(100);
     res.json({ success: true, data: deliveries });
@@ -577,9 +577,11 @@ export const getDeliveryById = async (
     const deliveryQuery = OnDemandDelivery.findById(id)
       .populate(
         'customerId',
-        user.role === 'courier' ? 'name' : 'name phone ratingAvg ratingCount',
+        user.role === 'courier'
+          ? 'name avatar'
+          : 'name phone avatar ratingAvg ratingCount',
       )
-      .populate('courierId', 'name phone ratingAvg ratingCount')
+      .populate('courierId', 'name phone avatar ratingAvg ratingCount')
       .populate('acceptedOfferId');
     if (user.role !== 'courier') deliveryQuery.select('+confirmationCode');
     const delivery = await deliveryQuery;
@@ -728,7 +730,7 @@ export const listOffers = async (
       throw new HttpError('Accès refusé.', 403);
     }
     const offers = await DeliveryOffer.find({ deliveryId })
-      .populate('courierId', 'name ratingAvg ratingCount location')
+      .populate('courierId', 'name avatar ratingAvg ratingCount location')
       .sort({ createdAt: 1 });
     res.json({ success: true, data: offers });
   } catch (error) {

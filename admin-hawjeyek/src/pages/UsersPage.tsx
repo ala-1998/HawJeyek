@@ -4,6 +4,7 @@ import { resetUserPassword } from '../api/users.api';
 import type { User } from '../api/types';
 import { KeyRound, Trash2 } from 'lucide-react';
 import AdminAccounts from '../components/AdminAccounts';
+import Avatar from '../components/Avatar';
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -167,7 +168,12 @@ export default function UsersPage() {
             <tbody>
               {users.map((user) => (
                 <tr key={user._id} className="border-b hover:bg-gray-50">
-                  <td data-label="Nom" className="px-6 py-4 font-bold">{user.name}</td>
+                  <td data-label="Nom" className="px-6 py-4 font-bold">
+                    <span className="flex items-center gap-3">
+                      <Avatar src={user.avatar} name={user.name} size="md" />
+                      {user.name}
+                    </span>
+                  </td>
                   <td data-label="Email" className="break-all px-6 py-4 text-gray-600">{user.email}</td>
                   <td data-label="Téléphone" className="px-6 py-4 text-gray-600">{user.phone}</td>
                   <td data-label="Rôle" className="px-6 py-4">

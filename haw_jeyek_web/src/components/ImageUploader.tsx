@@ -5,7 +5,8 @@ import ImageWithFallback from './ImageWithFallback';
 
 interface ImageUploaderProps {
   imageUrl?: string;
-  onUploadSuccess: (url: string) => void;
+  onUploadSuccess: (url: string) => void | Promise<void>;
+  buttonLabel?: string;
 }
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -23,6 +24,7 @@ function getErrorMessage(error: unknown): string {
 export default function ImageUploader({
   imageUrl = '',
   onUploadSuccess,
+  buttonLabel = 'Choisir une image',
 }: ImageUploaderProps) {
   const [file, setFile] = useState<File | null>(null);
   const [localPreview, setLocalPreview] = useState('');
@@ -30,6 +32,7 @@ export default function ImageUploader({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
   const readerRef = useRef<FileReader | null>(null);
 
   useEffect(
@@ -101,7 +104,7 @@ export default function ImageUploader({
 
       readerRef.current?.abort();
       readerRef.current = null;
-      onUploadSuccess(data.url);
+      await onUploadSuccess(data.url);
       setFile(null);
       setLocalPreview('');
       setPreviewError(false);
@@ -114,17 +117,23 @@ export default function ImageUploader({
   }
 
   return (
-    <section className="space-y-3" aria-label="Image de l’article">
-      <label className="block text-sm font-bold">
-        Choisir une image
-        <input
-          type="file"
-          accept="image/*"
-          onChange={handleFileChange}
-          disabled={uploading}
-          className="mt-1.5 block w-full cursor-pointer rounded-[14px] bg-surface text-sm file:mr-3 file:cursor-pointer file:rounded-l-[14px] file:border-0 file:bg-ink-black file:px-4 file:py-3.5 file:font-bold file:text-white"
-        />
-      </label>
+    <section className="space-y-3" aria-label="Téléverser une image">
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={uploading}
+        className="min-h-11 rounded-[14px] bg-ink-black px-4 py-2.5 text-sm font-extrabold text-white disabled:cursor-wait disabled:opacity-60"
+      >
+        {buttonLabel}
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        disabled={uploading}
+        className="hidden"
+      />
 
       {localPreview && !previewError ? (
         <img

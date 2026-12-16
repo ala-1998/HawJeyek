@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { Store, type StoreType } from '../models/Store';
 import { User } from '../models/User';
+import { isCloudinaryUrl } from '../utils/cloudinaryUrl';
 
 const STORE_TYPES: StoreType[] = [
   'restaurant',
@@ -211,7 +212,24 @@ export async function createAdminCourier(
       res.status(400).json({ success: false, message: 'Données invalides.' });
       return;
     }
-    const { name, email, phone, password } = req.body as AccountInput;
+    const { name, email, phone, password, avatar } = req.body as AccountInput & {
+      avatar?: unknown;
+    };
+    if (typeof avatar !== 'string' || !avatar.trim()) {
+      res.status(400).json({
+        success: false,
+        message: 'Photo de profil requise pour un livreur',
+      });
+      return;
+    }
+    if (!isCloudinaryUrl(avatar)) {
+      res.status(400).json({
+        success: false,
+        message: 'URL Cloudinary invalide pour la photo de profil.',
+      });
+      return;
+    }
+
     if (!validAccount({ name, email, phone, password })) {
       res.status(400).json({
         success: false,
@@ -233,6 +251,7 @@ export async function createAdminCourier(
       phone: normalizedPhone,
       password,
       role: 'courier',
+      avatar,
       isAvailable: false,
     });
     res.status(201).json({ success: true, user });
