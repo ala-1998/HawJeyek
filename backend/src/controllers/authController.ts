@@ -45,6 +45,12 @@ export async function register(req: Request, res: Response): Promise<void> {
     '+password',
   );
   if (existing) {
+    if (existing.facebookId) {
+      res.status(409).json({
+        message: 'Cet email est déjà utilisé avec Facebook.',
+      });
+      return;
+    }
     if (existing.googleId && !existing.password) {
       res.status(409).json({
         message: 'Cet email est déjà utilisé avec Google.',
@@ -89,6 +95,12 @@ export async function login(req: Request, res: Response): Promise<void> {
   }
 
   if (!user.password) {
+    if (user.facebookId) {
+      res.status(400).json({
+        message: 'Ce compte utilise Facebook. Cliquez sur Continuer avec Facebook.',
+      });
+      return;
+    }
     res.status(400).json({
       message: 'Ce compte utilise Google. Cliquez sur Continuer avec Google.',
     });
@@ -166,6 +178,10 @@ export async function googleLogin(req: Request, res: Response): Promise<void> {
       user.avatar = picture;
       changed = true;
     }
+    if (!user.phone?.trim() && user.phone !== '') {
+      user.phone = '';
+      changed = true;
+    }
     if (changed) await user.save();
   } else {
     user = await User.create({
@@ -174,6 +190,97 @@ export async function googleLogin(req: Request, res: Response): Promise<void> {
       phone: '',
       role: 'client',
       googleId: uid,
+      avatar: picture,
+    });
+  }
+
+  const token = signAuthToken({ id: user.id, role: user.role });
+  res.json({ token, user });
+}
+
+export async function facebookLogin(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const idToken =
+    typeof req.body === 'object' && req.body !== null
+      ? (req.body as { idToken?: unknown }).idToken
+      : undefined;
+  if (typeof idToken !== 'string' || !idToken.trim()) {
+    res.status(400).json({ message: 'idToken is required' });
+    return;
+  }
+
+  const firebaseApp = getFirebaseApp();
+  if (!firebaseApp) {
+    res.status(503).json({
+      message: 'La connexion Facebook est temporairement indisponible.',
+    });
+    return;
+  }
+
+  let decodedToken;
+  try {
+    decodedToken = await getAuth(firebaseApp).verifyIdToken(idToken);
+  } catch {
+    res.status(401).json({ message: 'Token Facebook invalide ou expiré.' });
+    return;
+  }
+
+  if (decodedToken.firebase.sign_in_provider !== 'facebook.com') {
+    res.status(401).json({ message: 'Ce jeton ne provient pas de Facebook.' });
+    return;
+  }
+
+  const { email, name, picture, uid } = decodedToken;
+  if (!email) {
+    res.status(400).json({
+      message: 'Le compte Facebook doit fournir une adresse email.',
+    });
+    return;
+  }
+
+  const normalizedEmail = email.toLowerCase();
+  let user = await User.findOne({
+    $or: [{ email: normalizedEmail }, { facebookId: uid }],
+  }).select('+password');
+
+  if (user && user.role !== 'client') {
+    res.status(403).json({
+      message: 'Ce compte n’est pas un compte client.',
+    });
+    return;
+  }
+
+  if (user?.facebookId && user.facebookId !== uid) {
+    res.status(409).json({
+      message: 'Cet email est déjà associé à un autre compte Facebook.',
+    });
+    return;
+  }
+
+  if (user) {
+    let changed = false;
+    if (!user.facebookId) {
+      user.facebookId = uid;
+      changed = true;
+    }
+    if (!user.avatar && picture) {
+      user.avatar = picture;
+      changed = true;
+    }
+    if (!user.phone?.trim() && user.phone !== '') {
+      user.phone = '';
+      changed = true;
+    }
+    if (changed) await user.save();
+  } else {
+    user = await User.create({
+      name: name || normalizedEmail.split('@')[0],
+      email: normalizedEmail,
+      phone: '',
+      role: 'client',
+      facebookId: uid,
       avatar: picture,
     });
   }

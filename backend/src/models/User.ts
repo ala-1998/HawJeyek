@@ -15,6 +15,7 @@ export interface IUser {
   phone: string;
   role: UserRole;
   googleId?: string;
+  facebookId?: string;
   avatar?: string;
   location?: GeoPoint;
   ratingAvg: number;
@@ -56,12 +57,13 @@ const userSchema = new Schema<IUser>(
     phone: {
       type: String,
       required: function (this: IUser) {
-        return !this.googleId;
+        return !this.googleId && !this.facebookId;
       },
       trim: true,
       default: '',
     },
     googleId: { type: String, unique: true, sparse: true },
+    facebookId: { type: String, unique: true, sparse: true },
     avatar: { type: String },
     role: {
       type: String,
