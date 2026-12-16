@@ -1,3 +1,6 @@
+import dns from 'node:dns/promises';
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+
 import 'dotenv/config';
 import http from 'http';
 
@@ -84,6 +87,17 @@ app.use('/api/users', userRoutes);
 
 // ---------- Serveur HTTP unique (Express + Socket.io) ----------
 const httpServer = http.createServer(app);
+httpServer.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(
+      `Le port ${PORT} est déjà utilisé. Lancez : netstat -ano | findstr :${PORT}, puis taskkill /PID <pid> /F, ou changez PORT dans .env.`,
+    );
+    process.exit(1);
+  }
+
+  throw error;
+});
+
 const io = initSocketServer(httpServer);
 startReadyNotifier(io);
 app.set('io', io);
