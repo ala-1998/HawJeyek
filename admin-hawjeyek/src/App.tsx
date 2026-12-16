@@ -58,6 +58,7 @@ export default function App() {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/zones" element={<AdminZonesPage />} />
+          <Route path="/zones" element={<AdminZonesPage />} />
           <Route path="/admin/restaurants" element={<AdminRestaurantsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/categories" element={<CategoriesPage />} />

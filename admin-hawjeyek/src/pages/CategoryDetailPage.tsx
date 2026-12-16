@@ -130,13 +130,13 @@ export default function CategoryDetailPage() {
         Retour aux catégories
       </Link>
 
-      <div className="flex justify-between items-start mb-8">
-        <div className="flex gap-4 items-center">
+      <div className="mb-6 flex flex-col items-start justify-between gap-4 sm:mb-8 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-yellow to-brand-dark flex items-center justify-center text-3xl shadow-lg">
             {category.emoji}
           </div>
           <div>
-            <h1 className="text-3xl font-black">{category.name}</h1>
+            <h1 className="break-words text-2xl font-black md:text-3xl">{category.name}</h1>
             <p className="text-gray-500 text-sm">
               {items.length} article{items.length > 1 ? 's' : ''}
             </p>
@@ -147,7 +147,7 @@ export default function CategoryDetailPage() {
             setEditingItem(null);
             setShowCreate(true);
           }}
-          className="flex items-center gap-2 bg-black text-brand-yellow font-black px-5 py-3 rounded-xl hover:bg-ink-soft"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-black px-5 py-3 font-black text-brand-yellow hover:bg-ink-soft sm:w-auto"
         >
           <Plus size={20} />
           Ajouter un article
@@ -212,14 +212,14 @@ export default function CategoryDetailPage() {
                     setShowCreate(true);
                   }}
                   aria-label={`Modifier ${item.name}`}
-                  className="p-2 text-brand-dark hover:bg-yellow-50 rounded-lg"
+                  className="min-h-10 min-w-10 rounded-lg p-2 text-brand-dark hover:bg-yellow-50"
                 >
                   <Pencil size={18} />
                 </button>
                 <button
                   onClick={() => handleDelete(item._id, item.name)}
                   aria-label={`Supprimer ${item.name}`}
-                  className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                  className="min-h-10 min-w-10 rounded-lg p-2 text-red-500 hover:bg-red-50"
                 >
                   <Trash2 size={18} />
                 </button>
@@ -369,9 +369,9 @@ function ItemModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-auto">
-      <div className="bg-white rounded-3xl w-full max-w-3xl max-h-[95vh] my-8 flex flex-col">
-        <div className="px-6 py-4 border-b flex justify-between items-center">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center overflow-auto bg-black/50 p-0 sm:items-center sm:p-4">
+      <div className="flex h-[100dvh] w-full flex-col bg-white sm:my-8 sm:h-auto sm:max-h-[95vh] sm:max-w-3xl sm:rounded-3xl">
+        <div className="flex items-center justify-between border-b px-4 py-4 sm:px-6">
           <div>
             <h2 className="text-xl font-black">
               {item ? 'Modifier l’article' : 'Nouvel article'}
@@ -388,7 +388,7 @@ function ItemModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4 overflow-y-auto">
+        <div className="space-y-4 overflow-y-auto p-4 sm:p-6">
           <ImageUpload
             value={form.image}
             onChange={(url) => setForm((current) => ({ ...current, image: url }))}
@@ -503,7 +503,7 @@ function ItemModal({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-center">
+                <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2 md:grid-cols-4">
                   <label className="flex items-center gap-2 text-sm font-semibold">
                     <input
                       type="checkbox"

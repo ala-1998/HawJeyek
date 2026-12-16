@@ -141,15 +141,15 @@ export default function AdminRestaurantsPage() {
 
   return (
     <main>
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-6 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-black">Restaurants &amp; Menus</h1>
+          <h1 className="text-2xl font-black md:text-3xl">Restaurants &amp; Menus</h1>
           <p className="mt-1 text-gray-500">
             Gérez les plats de tous les restaurants et commerces.
           </p>
         </div>
         {selectedStore && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => void refreshMenu()}
@@ -165,7 +165,7 @@ export default function AdminRestaurantsPage() {
                 setEditingItem(null);
                 setFormOpen(true);
               }}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-ink-black px-4 py-2 font-bold text-brand-yellow"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-ink-black px-4 py-2 font-bold text-brand-yellow"
             >
               <Plus size={18} />
               Ajouter un plat
@@ -234,7 +234,7 @@ export default function AdminRestaurantsPage() {
             </button>
             <span className="h-8 w-px bg-gray-200" />
             <div>
-              <h2 className="text-xl font-black">{selectedStore.name}</h2>
+              <h2 className="break-all text-xl font-black">{selectedStore.name}</h2>
               <p className="text-sm text-gray-500">
                 {storeTypeLabel(selectedStore.type)} ·{' '}
                 {selectedStore.ownerId?.name ?? 'Sans propriétaire'}
@@ -301,7 +301,7 @@ export default function AdminRestaurantsPage() {
                           setEditingItem(item);
                           setFormOpen(true);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold hover:bg-gray-100"
+                        className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold hover:bg-gray-100"
                       >
                         <Pencil size={15} />
                         Modifier
@@ -309,7 +309,7 @@ export default function AdminRestaurantsPage() {
                       <button
                         type="button"
                         onClick={() => void removeItem(item)}
-                        className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-50"
+                        className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-50"
                       >
                         <Trash2 size={15} />
                         Supprimer

@@ -12,6 +12,21 @@ body {
   @apply bg-gray-50 text-gray-900;
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+  width: 100%;
+}
+
+body {
+  overflow-x: clip;
+}
+
+.admin-responsive-table {
+  width: 100%;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -28,4 +43,78 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #FF9800;
+}
+
+@media (max-width: 767px) {
+  main input:not([type='checkbox']):not([type='radio']),
+  main select,
+  main textarea {
+    min-height: 2.75rem;
+    font-size: 16px;
+  }
+
+  .admin-responsive-table {
+    min-width: 0 !important;
+    border-collapse: separate;
+    border-spacing: 0 0.75rem;
+  }
+
+  .admin-responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .admin-responsive-table tbody tr {
+    display: block;
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.875rem;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  }
+
+  .admin-responsive-table tbody td {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 0.42fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #f3f4f6;
+    overflow-wrap: anywhere;
+    text-align: left !important;
+  }
+
+  .admin-responsive-table tbody td::before {
+    content: attr(data-label);
+    color: #6b7280;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1.4;
+    text-transform: uppercase;
+  }
+
+  .admin-responsive-table tbody td:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-responsive-table tbody td[colspan] {
+    display: block;
+    text-align: center !important;
+  }
+
+  .admin-responsive-table tbody td[colspan]::before {
+    content: none;
+  }
+
+  .admin-responsive-table tbody td button,
+  .admin-responsive-table tbody td select,
+  .admin-responsive-table tbody td input {
+    min-height: 2.5rem;
+  }
 }

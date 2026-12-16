@@ -200,8 +200,8 @@ export default function AdminAccounts({
   }
 
   return (
-    <section className="mb-8 rounded-2xl bg-white p-6 shadow-sm">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <section className="mb-8 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
+      <div className="mb-5 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-xl font-black">Marchands &amp; Restaurants</h2>
           <p className="mt-1 text-sm text-gray-500">
@@ -232,7 +232,7 @@ export default function AdminAccounts({
         <p className="py-6 text-center text-sm text-gray-500">Chargement des comptes…</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
+          <table className="admin-responsive-table w-full min-w-[560px] text-left text-sm">
             <thead className="bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 <th className="px-4 py-3">Marchand</th>
@@ -244,12 +244,12 @@ export default function AdminAccounts({
             <tbody className="divide-y">
               {merchants.map(({ user, store: merchantStore }) => (
                 <tr key={user._id}>
-                  <td className="px-4 py-3 font-bold">{user.name}</td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td data-label="Marchand" className="px-4 py-3 font-bold">{user.name}</td>
+                  <td data-label="Email / téléphone" className="break-all px-4 py-3 text-gray-600">
                     {user.email}<br />{user.phone}
                   </td>
-                  <td className="px-4 py-3">{merchantStore?.name ?? 'Non associé'}</td>
-                  <td className="px-4 py-3">{merchantStore?.category ?? '—'}</td>
+                  <td data-label="Restaurant" className="px-4 py-3">{merchantStore?.name ?? 'Non associé'}</td>
+                  <td data-label="Catégorie" className="px-4 py-3">{merchantStore?.category ?? '—'}</td>
                 </tr>
               ))}
               {merchants.length === 0 && (
@@ -260,7 +260,7 @@ export default function AdminAccounts({
         </div>
       )}
 
-      <div className="mb-5 mt-10 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-5 mt-10 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-xl font-black">Livreurs</h2>
           <p className="mt-1 text-sm text-gray-500">Comptes créés et gérés par l’administration.</p>
@@ -278,7 +278,7 @@ export default function AdminAccounts({
         <p className="py-6 text-center text-sm text-gray-500">Chargement des comptes…</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] text-left text-sm">
+          <table className="admin-responsive-table w-full min-w-[420px] text-left text-sm">
             <thead className="bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 <th className="px-4 py-3">Livreur</th>
@@ -290,10 +290,10 @@ export default function AdminAccounts({
             <tbody className="divide-y">
               {couriers.map((courier) => (
                 <tr key={courier._id}>
-                  <td className="px-4 py-3 font-bold">{courier.name}</td>
-                  <td className="px-4 py-3">{courier.email}</td>
-                  <td className="px-4 py-3">{courier.phone}</td>
-                  <td className="px-4 py-3">{courier.isAvailable ? 'Disponible' : 'Indisponible'}</td>
+                  <td data-label="Livreur" className="px-4 py-3 font-bold">{courier.name}</td>
+                  <td data-label="Email" className="break-all px-4 py-3">{courier.email}</td>
+                  <td data-label="Téléphone" className="px-4 py-3">{courier.phone}</td>
+                  <td data-label="Disponibilité" className="px-4 py-3">{courier.isAvailable ? 'Disponible' : 'Indisponible'}</td>
                 </tr>
               ))}
               {couriers.length === 0 && (
@@ -305,12 +305,12 @@ export default function AdminAccounts({
       )}
 
       {kind && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="account-dialog-title"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+            className="h-[100dvh] w-full overflow-y-auto rounded-none bg-white p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl sm:p-6"
           >
             <h2 id="account-dialog-title" className="mb-5 text-xl font-black">
               {kind === 'merchant' ? 'Nouveau marchand et restaurant' : 'Nouveau livreur'}

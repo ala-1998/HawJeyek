@@ -159,10 +159,10 @@ export default function PromotionsPage() {
   };
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-black text-gray-900">Promotions</h1>
+          <h1 className="text-2xl font-black text-gray-900 md:text-3xl">Promotions</h1>
           <p className="text-gray-500 text-sm mt-1">
             Chaque promotion est liée à un restaurant et apparaît sur sa page.
           </p>
@@ -178,7 +178,7 @@ export default function PromotionsPage() {
         {/* ✅ BOUTON PLUS GRISÉ (on enlève le disabled) */}
         <button
           onClick={openCreate}
-          className="bg-yellow-400 hover:bg-yellow-500 text-black font-bold px-5 py-2.5 rounded-xl"
+          className="min-h-11 w-full rounded-xl bg-yellow-400 px-5 py-2.5 font-bold text-black hover:bg-yellow-500 sm:w-auto"
         >
           + Nouvelle promotion
         </button>
@@ -193,7 +193,8 @@ export default function PromotionsPage() {
       ) : (
         // ... (Le reste du tableau des promotions reste identique)
         <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="admin-responsive-table w-full text-sm">
             <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
               <tr>
                 <th className="px-4 py-3 text-left">Image</th>
@@ -208,48 +209,51 @@ export default function PromotionsPage() {
             <tbody>
               {promotions.map((p) => (
                 <tr key={p._id} className="border-t border-gray-100">
-                  <td className="px-4 py-3">
+                  <td data-label="Image" className="px-4 py-3">
                     {p.imageUrl ? (
                       <img src={p.imageUrl} alt={p.title} className="w-16 h-12 object-cover rounded-lg" />
                     ) : (
                       <div className="w-16 h-12 bg-gray-100 rounded-lg" />
                     )}
                   </td>
-                  <td className="px-4 py-3 font-semibold">{storeLabel(p)}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Restaurant" className="px-4 py-3 font-semibold">{storeLabel(p)}</td>
+                  <td data-label="Titre" className="px-4 py-3">
                     <div className="font-bold">{p.title}</div>
                     {p.subtitle && <div className="text-xs text-gray-500">{p.subtitle}</div>}
                   </td>
-                  <td className="px-4 py-3 text-yellow-600 font-bold">{p.discountLabel || '—'}</td>
-                  <td className="px-4 py-3 text-xs text-gray-500">
+                  <td data-label="Remise" className="px-4 py-3 font-bold text-yellow-600">{p.discountLabel || '—'}</td>
+                  <td data-label="Période" className="px-4 py-3 text-xs text-gray-500">
                     {p.startsAt ? new Date(p.startsAt).toLocaleDateString('fr-FR') : '—'} → {p.endsAt ? new Date(p.endsAt).toLocaleDateString('fr-FR') : '∞'}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Statut" className="px-4 py-3">
                     <span className={`px-2 py-1 rounded-lg text-xs font-bold ${p.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                       {p.isActive ? 'Actif' : 'Inactif'}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right space-x-2">
-                    <button onClick={() => toggleActive(p)} className="text-xs font-semibold text-blue-600 hover:underline">
+                  <td data-label="Actions" className="px-4 py-3 text-right">
+                    <div className="flex flex-wrap gap-2">
+                    <button onClick={() => toggleActive(p)} className="min-h-10 rounded-lg px-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 hover:underline">
                       {p.isActive ? 'Désactiver' : 'Activer'}
                     </button>
-                    <button onClick={() => openEdit(p)} className="text-xs font-semibold text-yellow-600 hover:underline">
+                    <button onClick={() => openEdit(p)} className="min-h-10 rounded-lg px-2 text-xs font-semibold text-yellow-600 hover:bg-yellow-50 hover:underline">
                       Modifier
                     </button>
-                    <button onClick={() => handleDelete(p._id)} className="text-xs font-semibold text-red-600 hover:underline">
+                    <button onClick={() => handleDelete(p._id)} className="min-h-10 rounded-lg px-2 text-xs font-semibold text-red-600 hover:bg-red-50 hover:underline">
                       Supprimer
                     </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 overflow-y-auto" onClick={() => !saving && setShowModal(false)}>
-          <div className="bg-white rounded-2xl w-full max-w-lg p-6 space-y-4 my-8" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center overflow-y-auto bg-black/40 p-0 sm:items-center sm:p-4" onClick={() => !saving && setShowModal(false)}>
+          <div className="min-h-[100dvh] w-full space-y-4 bg-white p-4 sm:my-8 sm:min-h-0 sm:max-h-[95vh] sm:max-w-lg sm:overflow-y-auto sm:rounded-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-xl font-black">
               {editingId ? 'Modifier la promotion' : 'Nouvelle promotion'}
             </h2>
@@ -292,7 +296,7 @@ export default function PromotionsPage() {
               <input className="w-full border border-gray-200 rounded-lg px-3 py-2 mt-1" value={form.discountLabel ?? ''} onChange={(e) => setForm({ ...form, discountLabel: e.target.value })} placeholder="-30% / 2 DT offerts" />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-bold text-gray-600">Début (optionnel)</label>
                 <input type="date" className="w-full border border-gray-200 rounded-lg px-3 py-2 mt-1" value={form.startsAt?.slice(0, 10) ?? ''} onChange={(e) => setForm({ ...form, startsAt: e.target.value ? new Date(e.target.value).toISOString() : null })} />
@@ -308,9 +312,9 @@ export default function PromotionsPage() {
               <label htmlFor="promoActive" className="text-sm font-semibold">Actif</label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => !saving && setShowModal(false)} className="px-4 py-2 rounded-lg border border-gray-200 font-semibold" disabled={saving}>Annuler</button>
-              <button onClick={handleSave} disabled={saving} className="px-5 py-2 rounded-lg bg-yellow-400 hover:bg-yellow-500 text-black font-bold disabled:opacity-50">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+              <button onClick={() => !saving && setShowModal(false)} className="min-h-11 rounded-lg border border-gray-200 px-4 font-semibold" disabled={saving}>Annuler</button>
+              <button onClick={handleSave} disabled={saving} className="min-h-11 rounded-lg bg-yellow-400 px-5 font-bold text-black hover:bg-yellow-500 disabled:opacity-50">
                 {saving ? 'Enregistrement…' : 'Enregistrer'}
               </button>
             </div>

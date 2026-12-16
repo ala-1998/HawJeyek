@@ -16,7 +16,7 @@ export default function CategoriesPage() {
   return (
     <div>
       <div className="mb-8">
-        <h1 className="text-3xl font-black">Catégories</h1>
+        <h1 className="text-2xl font-black md:text-3xl">Catégories</h1>
         <p className="text-gray-500 mt-1">
           Gérez les produits par catégorie
         </p>

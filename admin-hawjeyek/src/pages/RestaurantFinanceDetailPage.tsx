@@ -63,7 +63,7 @@ export default function RestaurantFinanceDetailPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-col items-start justify-between gap-4 sm:flex-row">
         <div>
           <Link
             to="/finances"
@@ -71,7 +71,7 @@ export default function RestaurantFinanceDetailPage() {
           >
             ← Retour aux finances
           </Link>
-          <h1 className="mt-2 text-3xl font-black text-gray-900">
+          <h1 className="mt-2 break-words text-2xl font-black text-gray-900 md:text-3xl">
             {summary?.store.name ?? 'Finances du restaurant'}
           </h1>
           {summary && (
@@ -98,7 +98,7 @@ export default function RestaurantFinanceDetailPage() {
           type="button"
           onClick={() => setRefreshKey((current) => current + 1)}
           disabled={loading}
-          className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          className="min-h-11 w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 sm:w-auto"
         >
           Actualiser
         </button>
@@ -146,7 +146,7 @@ export default function RestaurantFinanceDetailPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px] text-left text-sm">
+              <table className="admin-responsive-table w-full min-w-[1050px] text-left text-sm">
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
                     <th className="px-4 py-3">Référence</th>
@@ -161,25 +161,25 @@ export default function RestaurantFinanceDetailPage() {
                 <tbody className="divide-y">
                   {(ordersPage?.orders ?? []).map((order) => (
                     <tr key={order._id}>
-                      <td className="px-4 py-4 font-bold text-gray-900">
+                      <td data-label="Référence" className="px-4 py-4 font-bold text-gray-900">
                         {order.reference}
                       </td>
-                      <td className="px-4 py-4">
+                      <td data-label="Client" className="px-4 py-4">
                         {order.customerId?.name ?? 'Client indisponible'}
                       </td>
-                      <td className="px-4 py-4">
+                      <td data-label="Date" className="px-4 py-4">
                         {new Date(order.createdAt).toLocaleString('fr-TN')}
                       </td>
-                      <td className="px-4 py-4 text-right">
+                      <td data-label="Sous-total makla" className="px-4 py-4 text-right">
                         {formatCurrency(order.subtotal)}
                       </td>
-                      <td className="px-4 py-4 text-right">
+                      <td data-label="Livraison" className="px-4 py-4 text-right">
                         {formatCurrency(order.deliveryFee)}
                       </td>
-                      <td className="px-4 py-4 text-right font-semibold">
+                      <td data-label="Commission" className="px-4 py-4 text-right font-semibold">
                         {formatCurrency(order.commissionAmount)}
                       </td>
-                      <td className="px-4 py-4">{order.status}</td>
+                      <td data-label="Statut" className="px-4 py-4">{order.status}</td>
                     </tr>
                   ))}
                   {!loading && ordersPage?.orders.length === 0 && (
@@ -192,13 +192,13 @@ export default function RestaurantFinanceDetailPage() {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t px-5 py-4 text-sm">
+            <div className="flex flex-col gap-3 border-t px-4 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <span className="text-gray-500">
                 {ordersPage?.pagination.total ?? 0} commande(s) · page{' '}
                 {ordersPage?.pagination.page ?? 1} /{' '}
                 {Math.max(ordersPage?.pagination.pages ?? 0, 1)}
               </span>
-              <div className="flex gap-2">
+              <div className="flex gap-2 self-end sm:self-auto">
                 <button
                   type="button"
                   onClick={() => setPage((current) => Math.max(1, current - 1))}

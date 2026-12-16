@@ -103,9 +103,9 @@ export default function PromoCodesPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-black text-gray-900">Codes promo</h1>
+          <h1 className="text-2xl font-black text-gray-900 md:text-3xl">Codes promo</h1>
           <p className="mt-1 text-sm text-gray-500">
             Créez des remises et désactivez les codes qui ne doivent plus être utilisés.
           </p>
@@ -114,7 +114,7 @@ export default function PromoCodesPage() {
           type="button"
           onClick={refresh}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 font-semibold text-gray-700 disabled:opacity-50"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 font-semibold text-gray-700 disabled:opacity-50 sm:w-auto"
         >
           <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
           Actualiser
@@ -129,7 +129,7 @@ export default function PromoCodesPage() {
 
       <form
         onSubmit={handleSubmit}
-        className="grid gap-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm md:grid-cols-2 xl:grid-cols-6"
+        className="grid gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:grid-cols-2 md:p-6 xl:grid-cols-6"
       >
         <label className="space-y-1 text-sm font-semibold text-gray-700">
           Code
@@ -220,7 +220,7 @@ export default function PromoCodesPage() {
       </form>
 
       <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <table className="min-w-[850px] w-full text-sm">
+        <table className="admin-responsive-table min-w-[850px] w-full text-sm">
           <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
             <tr>
               <th className="px-4 py-3">Code</th>
@@ -234,19 +234,19 @@ export default function PromoCodesPage() {
           <tbody>
             {promoCodes.map((promo) => (
               <tr key={promo._id} className="border-t border-gray-100">
-                <td className="px-4 py-4 font-black">{promo.code}</td>
-                <td className="px-4 py-4 font-semibold">
+                <td data-label="Code" className="px-4 py-4 font-black">{promo.code}</td>
+                <td data-label="Remise" className="px-4 py-4 font-semibold">
                   {promo.type === 'percent'
                     ? `${promo.discountValue}%`
                     : formatCurrency(promo.discountValue)}
                 </td>
-                <td className="px-4 py-4 text-right">
+                <td data-label="Minimum panier" className="px-4 py-4 text-right">
                   {formatCurrency(promo.minOrderAmount)}
                 </td>
-                <td className="px-4 py-4">
+                <td data-label="Expire le" className="px-4 py-4">
                   {new Date(promo.expiresAt).toLocaleDateString('fr-TN')}
                 </td>
-                <td className="px-4 py-4">
+                <td data-label="Statut" className="px-4 py-4">
                   <span
                     className={`rounded-lg px-2 py-1 text-xs font-bold ${
                       promo.isActive
@@ -257,13 +257,13 @@ export default function PromoCodesPage() {
                     {promo.isActive ? 'Actif' : 'Inactif'}
                   </span>
                 </td>
-                <td className="px-4 py-4 text-right">
+                <td data-label="Action" className="px-4 py-4 text-right">
                   {promo.isActive && (
                     <button
                       type="button"
                       onClick={() => handleDeactivate(promo)}
                       disabled={busyId !== null || loading}
-                      className="inline-flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700 disabled:opacity-50"
+                      className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700 disabled:opacity-50"
                     >
                       <TicketCheck size={16} />
                       {busyId === promo._id ? 'Traitement…' : 'Désactiver'}

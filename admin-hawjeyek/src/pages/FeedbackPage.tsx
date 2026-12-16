@@ -146,7 +146,7 @@ export default function FeedbackPage() {
   return (
     <div className="space-y-7">
       <header>
-        <h1 className="text-3xl font-black text-gray-900">Feedback / Avis</h1>
+        <h1 className="text-2xl font-black text-gray-900 md:text-3xl">Feedback / Avis</h1>
         <p className="mt-1 text-sm text-gray-500">
           Avis des clients sur les restaurants et les livreurs.
         </p>
@@ -162,7 +162,7 @@ export default function FeedbackPage() {
       )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <div className="rounded-2xl bg-white p-5 shadow-sm">
+        <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
           <p className="text-sm font-bold text-gray-500">Note moyenne globale</p>
           <div className="mt-2 flex items-center gap-3">
             <span className="text-3xl font-black text-gray-900">
@@ -171,13 +171,13 @@ export default function FeedbackPage() {
             <span className="text-lg text-brand-orange">★ / 5</span>
           </div>
         </div>
-        <div className="rounded-2xl bg-white p-5 shadow-sm">
+        <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
           <p className="text-sm font-bold text-gray-500">Total des avis</p>
           <p className="mt-2 text-3xl font-black text-gray-900">
             {loadingSummary ? '—' : summary?.totalReviews ?? 0}
           </p>
         </div>
-        <div className="rounded-2xl bg-white p-5 shadow-sm sm:col-span-2 xl:col-span-1">
+        <div className="rounded-2xl bg-white p-4 shadow-sm sm:col-span-2 sm:p-5 xl:col-span-1">
           <p className="text-sm font-bold text-gray-500">Répartition des notes</p>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {[5, 4, 3, 2, 1].map((score) => (
@@ -197,7 +197,7 @@ export default function FeedbackPage() {
         </section>
       )}
 
-      <section className="rounded-2xl bg-white p-5 shadow-sm">
+      <section className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
         <h2 className="text-lg font-black text-gray-900">Filtrer les avis</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="text-sm font-semibold text-gray-700">
@@ -276,7 +276,7 @@ export default function FeedbackPage() {
       </section>
 
       <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b p-5">
+        <div className="flex flex-col items-start justify-between gap-2 border-b p-4 sm:flex-row sm:items-center sm:p-5">
           <div>
             <h2 className="text-xl font-black text-gray-900">Avis clients</h2>
             <p className="mt-1 text-sm text-gray-500">
@@ -285,7 +285,7 @@ export default function FeedbackPage() {
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left text-sm">
+          <table className="admin-responsive-table w-full min-w-[1050px] text-left text-sm">
             <thead className="bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 <th className="px-4 py-3">Date</th>
@@ -300,18 +300,18 @@ export default function FeedbackPage() {
             <tbody className="divide-y">
               {reviews.map((review) => (
                 <tr key={review.id}>
-                  <td className="whitespace-nowrap px-4 py-4">
+                  <td data-label="Date" className="px-4 py-4">
                     {new Date(review.createdAt).toLocaleString('fr-TN')}
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Client" className="px-4 py-4">
                     <p className="font-bold text-gray-900">
                       {review.client?.name ?? 'Client indisponible'}
                     </p>
                     {review.client?.email && (
-                      <p className="text-xs text-gray-500">{review.client.email}</p>
+                      <p className="break-all text-xs text-gray-500">{review.client.email}</p>
                     )}
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Cible" className="px-4 py-4">
                     <span className="block font-bold text-gray-900">
                       {review.target.name}
                     </span>
@@ -320,18 +320,18 @@ export default function FeedbackPage() {
                       {review.source === 'onDemand' ? ' · Livraison à la demande' : ''}
                     </span>
                   </td>
-                  <td className="px-4 py-4">
+                  <td data-label="Note" className="px-4 py-4">
                     <Stars rating={review.rating} />
                   </td>
-                  <td className="max-w-xs px-4 py-4 text-gray-700">
+                  <td data-label="Commentaire" className="max-w-xs px-4 py-4 text-gray-700">
                     {review.comment
                       ? `${review.comment.slice(0, 100)}${review.comment.length > 100 ? '…' : ''}`
                       : <span className="italic text-gray-400">Sans commentaire</span>}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-4 font-semibold">
+                  <td data-label="Référence" className="px-4 py-4 font-semibold">
                     {review.orderReference || '—'}
                   </td>
-                  <td className="px-4 py-4 text-right">
+                  <td data-label="Actions" className="px-4 py-4 text-right">
                     <button
                       type="button"
                       onClick={() => setSelectedReview(review)}
@@ -356,7 +356,7 @@ export default function FeedbackPage() {
 
       {selectedReview && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-0 sm:items-center sm:p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setSelectedReview(null);
           }}
@@ -365,7 +365,7 @@ export default function FeedbackPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="feedback-detail-title"
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+            className="h-[100dvh] w-full overflow-y-auto rounded-none bg-white p-4 shadow-2xl sm:h-auto sm:max-h-[90vh] sm:max-w-lg sm:rounded-2xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>

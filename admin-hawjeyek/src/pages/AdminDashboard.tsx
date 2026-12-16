@@ -165,14 +165,14 @@ export default function AdminDashboard() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-black">Dashboard</h1>
+      <div className="mb-6 md:mb-8">
+        <h1 className="text-2xl font-black md:text-3xl">Dashboard</h1>
         <p className="mt-1 text-gray-500">
           Vue globale de la plateforme HawJeyek
         </p>
       </div>
 
-      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 md:gap-6">
         <StatCard
           icon={<DollarSign size={24} />}
           label="Revenus aujourd’hui"
@@ -235,7 +235,7 @@ export default function AdminDashboard() {
       )}
 
       {finances && (
-        <section className="mb-8 rounded-2xl bg-white p-6 shadow-sm">
+        <section className="mb-8 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
           <h2 className="mb-4 text-xl font-black">Finances</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl bg-brand-yellow/20 p-4">
@@ -260,14 +260,14 @@ export default function AdminDashboard() {
 
       <div className="mb-8 grid gap-6 xl:grid-cols-2">
         <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
-          <div className="border-b p-6">
+        <div className="border-b p-4 sm:p-6">
             <h2 className="text-xl font-black">Restaurants</h2>
             <p className="mt-1 text-sm text-gray-500">
               Commission suivie sur le sous-total de la makla.
             </p>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[460px] text-left text-sm">
+            <table className="admin-responsive-table w-full min-w-[460px] text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="px-5 py-3">Restaurant</th>
@@ -278,8 +278,8 @@ export default function AdminDashboard() {
               <tbody className="divide-y">
                 {restaurants.map((restaurant) => (
                   <tr key={restaurant._id}>
-                    <td className="px-5 py-4 font-bold">{restaurant.name}</td>
-                    <td className="px-5 py-4">
+                    <td data-label="Restaurant" className="px-5 py-4 font-bold">{restaurant.name}</td>
+                    <td data-label="Commission" className="px-5 py-4">
                       <input
                         aria-label={`Commission pour ${restaurant.name}`}
                         type="number"
@@ -293,16 +293,16 @@ export default function AdminDashboard() {
                             [restaurant._id]: event.target.value,
                           }))
                         }
-                        className="w-24 rounded-lg border border-gray-200 px-3 py-2 font-semibold"
+                        className="min-h-10 w-24 rounded-lg border border-gray-200 px-3 py-2 text-base font-semibold"
                       />
                       <span className="ml-2">%</span>
                     </td>
-                    <td className="px-5 py-4 text-right">
+                    <td data-label="Actions" className="px-5 py-4 text-right">
                       <button
                         type="button"
                         disabled={busyAction === `commission:${restaurant._id}`}
                         onClick={() => void saveRestaurantCommission(restaurant)}
-                        className="rounded-lg bg-ink-black px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                        className="min-h-10 rounded-lg bg-ink-black px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
                       >
                         Enregistrer
                       </button>
@@ -322,14 +322,14 @@ export default function AdminDashboard() {
         </section>
 
         <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
-          <div className="border-b p-6">
+          <div className="border-b p-4 sm:p-6">
             <h2 className="text-xl font-black">Livreurs</h2>
             <p className="mt-1 text-sm text-gray-500">
               Gains dus sur les livraisons terminées.
             </p>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-left text-sm">
+            <table className="admin-responsive-table w-full min-w-[520px] text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="px-5 py-3">Livreur</th>
@@ -341,15 +341,15 @@ export default function AdminDashboard() {
               <tbody className="divide-y">
                 {(finances?.couriers ?? []).map((courier) => (
                   <tr key={courier._id}>
-                    <td className="px-5 py-4 font-bold">{courier.name}</td>
-                    <td className="px-5 py-4 font-black text-brand-dark">
+                    <td data-label="Livreur" className="px-5 py-4 font-bold">{courier.name}</td>
+                    <td data-label="À payer" className="px-5 py-4 font-black text-brand-dark">
                       {formatCurrency(courier.pendingEarnings)}
                     </td>
-                    <td className="px-5 py-4">
+                    <td data-label="Déjà payé" className="px-5 py-4">
                       {formatCurrency(courier.totalPaidEarnings)}
                     </td>
-                    <td className="px-5 py-4">
-                      <div className="flex gap-2">
+                    <td data-label="Actions" className="px-5 py-4">
+                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           disabled={
@@ -357,7 +357,7 @@ export default function AdminDashboard() {
                             busyAction === `pay:${courier._id}`
                           }
                           onClick={() => void payCourierEarnings(courier)}
-                          className="rounded-lg bg-green-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
+                          className="min-h-10 rounded-lg bg-green-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
                         >
                           Payer
                         </button>
@@ -368,7 +368,7 @@ export default function AdminDashboard() {
                             busyAction === `reset:${courier._id}`
                           }
                           onClick={() => void resetCourierEarnings(courier)}
-                          className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-bold disabled:opacity-40"
+                          className="min-h-10 rounded-lg border border-gray-300 px-3 py-2 text-xs font-bold disabled:opacity-40"
                         >
                           Reset
                         </button>

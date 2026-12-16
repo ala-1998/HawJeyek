@@ -54,12 +54,12 @@ export default function OrdersPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-black">Commandes</h1>
+      <div className="mb-6 md:mb-8">
+        <h1 className="text-2xl font-black md:text-3xl">Commandes</h1>
         <p className="text-gray-500 mt-1">{orders.length} commandes</p>
       </div>
 
-      <div className="flex gap-2 mb-6 flex-wrap">
+      <div className="mb-6 flex flex-wrap gap-2">
         <button
           onClick={() => changeStatus('all')}
           className={`px-4 py-2 rounded-full font-bold text-sm ${
@@ -87,8 +87,8 @@ export default function OrdersPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-        <table className="w-full">
+      <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
+        <table className="admin-responsive-table w-full">
           <thead className="bg-gray-50 border-b">
             <tr>
               <th className="text-left px-6 py-3 text-sm font-black text-gray-600">
@@ -124,14 +124,14 @@ export default function OrdersPage() {
             ) : (
               orders.map((order) => (
                 <tr key={order._id} className="border-b hover:bg-gray-50">
-                  <td className="px-6 py-4 font-bold">{order.reference}</td>
-                  <td className="px-6 py-4">
+                  <td data-label="Référence" className="px-6 py-4 font-bold">{order.reference}</td>
+                  <td data-label="Commerce" className="px-6 py-4">
                     {order.storeId?.name ?? '—'}
                   </td>
-                  <td className="px-6 py-4 text-gray-600">
+                  <td data-label="Client" className="px-6 py-4 text-gray-600">
                     {order.customerId?.name ?? '—'}
                   </td>
-                  <td className="px-6 py-4">
+                  <td data-label="Statut" className="px-6 py-4">
                     <span
                       className={`px-2 py-1 rounded-lg text-xs font-bold ${
                         STATUS_COLORS[order.status] ?? 'bg-gray-100'
@@ -140,7 +140,7 @@ export default function OrdersPage() {
                       {order.status}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right font-black text-brand-dark">
+                  <td data-label="Total" className="px-6 py-4 text-right font-black text-brand-dark">
                     {order.total.toFixed(2)} DT
                   </td>
                 </tr>

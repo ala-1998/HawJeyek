@@ -89,9 +89,9 @@ export default function UsersPage() {
     <div>
       <AdminAccounts onCreated={refresh} />
 
-      <div className="flex justify-between items-center mb-8">
+      <div className="mb-6 flex flex-col items-start justify-between gap-3 sm:mb-8 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-black">Utilisateurs</h1>
+          <h1 className="text-2xl font-black md:text-3xl">Utilisateurs</h1>
           <p className="text-gray-500 mt-1">{users.length} utilisateurs</p>
         </div>
       </div>
@@ -108,7 +108,7 @@ export default function UsersPage() {
       )}
 
       {/* Filtres */}
-      <div className="flex gap-3 mb-6">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row">
         <input
           type="text"
           placeholder="Rechercher..."
@@ -121,7 +121,7 @@ export default function UsersPage() {
               setRefreshKey((key) => key + 1);
             }
           }}
-          className="flex-1 px-4 py-3 rounded-xl bg-white border border-gray-200 focus:border-brand-yellow outline-none"
+          className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-4 py-3 text-base outline-none focus:border-brand-yellow"
         />
         <select
           value={role}
@@ -129,7 +129,7 @@ export default function UsersPage() {
             setLoading(true);
             setRole(e.target.value);
           }}
-          className="px-4 py-3 rounded-xl bg-white border border-gray-200 focus:border-brand-yellow outline-none font-semibold"
+          className="min-h-11 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 font-semibold outline-none focus:border-brand-yellow sm:w-auto"
         >
           <option value="all">Tous</option>
           <option value="client">Clients</option>
@@ -140,11 +140,11 @@ export default function UsersPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+      <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
         {loading ? (
           <div className="p-8 text-center text-gray-500">Chargement...</div>
         ) : (
-          <table className="w-full">
+          <table className="admin-responsive-table w-full">
             <thead className="bg-gray-50 border-b">
               <tr>
                 <th className="text-left px-6 py-3 text-sm font-black text-gray-600">
@@ -167,10 +167,10 @@ export default function UsersPage() {
             <tbody>
               {users.map((user) => (
                 <tr key={user._id} className="border-b hover:bg-gray-50">
-                  <td className="px-6 py-4 font-bold">{user.name}</td>
-                  <td className="px-6 py-4 text-gray-600">{user.email}</td>
-                  <td className="px-6 py-4 text-gray-600">{user.phone}</td>
-                  <td className="px-6 py-4">
+                  <td data-label="Nom" className="px-6 py-4 font-bold">{user.name}</td>
+                  <td data-label="Email" className="break-all px-6 py-4 text-gray-600">{user.email}</td>
+                  <td data-label="Téléphone" className="px-6 py-4 text-gray-600">{user.phone}</td>
+                  <td data-label="Rôle" className="px-6 py-4">
                     <select
                       value={user.role}
                       onChange={(e) =>
@@ -186,7 +186,7 @@ export default function UsersPage() {
                       <option value="admin">Admin</option>
                     </select>
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td data-label="Actions" className="px-6 py-4 text-right">
                     {user.role !== 'admin' && (
                       <button
                         type="button"
@@ -195,15 +195,17 @@ export default function UsersPage() {
                           setNewPassword('');
                           setError('');
                         }}
-                        className="mr-2 inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm font-bold text-brand-dark hover:bg-brand-yellow/20"
+                        className="mr-2 inline-flex min-h-10 items-center gap-1 rounded-lg px-2 py-2 text-sm font-bold text-brand-dark hover:bg-brand-yellow/20"
                       >
                         <KeyRound size={16} />
                         Réinitialiser le mot de passe
                       </button>
                     )}
                     <button
+                      type="button"
+                      aria-label={`Supprimer ${user.name}`}
                       onClick={() => handleDelete(user._id, user.name)}
-                      className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                      className="min-h-10 min-w-10 rounded-lg p-2 text-red-500 transition-colors hover:bg-red-50"
                     >
                       <Trash2 size={18} />
                     </button>
@@ -216,12 +218,12 @@ export default function UsersPage() {
       </div>
 
       {resetTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="reset-password-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="h-[100dvh] w-full overflow-y-auto rounded-none bg-white p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:max-w-md sm:rounded-2xl sm:p-6"
           >
             <h2 id="reset-password-title" className="mb-4 text-xl font-black">
               Réinitialiser le mot de passe
@@ -237,7 +239,7 @@ export default function UsersPage() {
                   autoComplete="new-password"
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
-                  className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-200 px-3 font-medium outline-none focus:border-brand-yellow"
+                  className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-200 px-3 text-base font-medium outline-none focus:border-brand-yellow"
                 />
               </label>
               <div className="flex justify-end gap-3">

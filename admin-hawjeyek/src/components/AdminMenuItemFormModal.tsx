@@ -206,7 +206,7 @@ export default function AdminMenuItemFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-0 sm:items-center sm:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
       }}
@@ -215,7 +215,7 @@ export default function AdminMenuItemFormModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-menu-item-title"
-        className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-7"
+        className="h-[100dvh] w-full overflow-y-auto rounded-none bg-white p-4 shadow-2xl sm:h-auto sm:max-h-[94vh] sm:max-w-2xl sm:rounded-2xl sm:p-7"
       >
         <header className="mb-5 flex items-center justify-between gap-3">
           <div>
@@ -245,7 +245,7 @@ export default function AdminMenuItemFormModal({
               minLength={2}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-3 font-medium outline-none focus:border-brand-yellow"
+              className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-200 px-4 py-3 text-base font-medium outline-none focus:border-brand-yellow"
             />
           </label>
 
@@ -257,7 +257,7 @@ export default function AdminMenuItemFormModal({
               rows={3}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              className="mt-1.5 w-full resize-y rounded-xl border border-gray-200 px-4 py-3 font-medium outline-none focus:border-brand-yellow"
+              className="mt-1.5 min-h-11 w-full resize-y rounded-xl border border-gray-200 px-4 py-3 text-base font-medium outline-none focus:border-brand-yellow"
             />
           </label>
 
@@ -269,7 +269,7 @@ export default function AdminMenuItemFormModal({
                 inputMode="decimal"
                 value={price}
                 onChange={(event) => setPrice(event.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-3 font-medium outline-none focus:border-brand-yellow"
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-200 px-4 py-3 text-base font-medium outline-none focus:border-brand-yellow"
               />
             </label>
             <label className="block text-sm font-bold">
@@ -277,7 +277,7 @@ export default function AdminMenuItemFormModal({
               <input
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-3 font-medium outline-none focus:border-brand-yellow"
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-200 px-4 py-3 text-base font-medium outline-none focus:border-brand-yellow"
               />
             </label>
           </div>
@@ -288,7 +288,7 @@ export default function AdminMenuItemFormModal({
               type="url"
               value={image}
               onChange={(event) => setImage(event.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-3 font-medium outline-none focus:border-brand-yellow"
+              className="mt-1.5 min-h-11 w-full rounded-xl border border-gray-200 px-4 py-3 text-base font-medium outline-none focus:border-brand-yellow"
               placeholder="https://..."
             />
           </label>

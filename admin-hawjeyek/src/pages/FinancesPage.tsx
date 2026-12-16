@@ -230,10 +230,10 @@ export default function FinancesPage() {
   };
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="min-w-0 space-y-6 md:space-y-8">
+      <header className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-black text-gray-900">Finances</h1>
+          <h1 className="text-2xl font-black text-gray-900 md:text-3xl">Finances</h1>
           <p className="mt-1 text-sm text-gray-500">
             Commissions et soldes à régler pour les commandes livrées.
           </p>
@@ -242,7 +242,7 @@ export default function FinancesPage() {
           type="button"
           onClick={refetch}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 sm:w-auto"
         >
           <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
           Actualiser
@@ -280,7 +280,7 @@ export default function FinancesPage() {
               </h2>
             </div>
             <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-              <table className="min-w-[850px] w-full text-sm">
+              <table className="admin-responsive-table min-w-[850px] w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                   <tr>
                     <th className="px-4 py-3">Restaurant</th>
@@ -295,13 +295,13 @@ export default function FinancesPage() {
                       busyAction === `restaurant:${restaurant._id}`;
                     return (
                       <tr key={restaurant._id} className="border-t border-gray-100">
-                        <td className="px-4 py-4 font-bold text-gray-900">
+                        <td data-label="Restaurant" className="px-4 py-4 font-bold text-gray-900">
                           {restaurant.name}
                         </td>
-                        <td className="px-4 py-4">
+                        <td data-label="Propriétaire" className="px-4 py-4">
                           {restaurant.ownerId?.name ?? 'Non assigné'}
                         </td>
-                        <td className="px-4 py-4">
+                        <td data-label="Commission" className="px-4 py-4">
                           <div className="flex items-center gap-2">
                             <input
                               aria-label={`Commission pour ${restaurant.name}`}
@@ -319,7 +319,7 @@ export default function FinancesPage() {
                                   [restaurant._id]: event.target.value,
                                 }))
                               }
-                              className="w-24 rounded-lg border border-gray-200 px-2 py-1.5"
+                              className="min-h-10 w-24 rounded-lg border border-gray-200 px-2 py-1.5 text-base"
                             />
                             <span className="text-gray-500">%</span>
                             <button
@@ -329,7 +329,7 @@ export default function FinancesPage() {
                               }
                               disabled={busyAction !== null || loading}
                               aria-label={`Enregistrer la commission de ${restaurant.name}`}
-                              className="rounded-lg p-2 text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                              className="min-h-10 min-w-10 rounded-lg p-2 text-blue-700 hover:bg-blue-50 disabled:opacity-50"
                             >
                               <Save size={16} />
                             </button>
@@ -340,7 +340,7 @@ export default function FinancesPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-4 text-right">
+                        <td data-label="Détail" className="px-4 py-4 text-right">
                           <Link
                             to={`/admin/finances/${encodeURIComponent(restaurant._id)}`}
                             className="font-bold text-blue-700 hover:underline"
@@ -369,7 +369,7 @@ export default function FinancesPage() {
               <h2 className="text-xl font-black text-gray-900">Stores</h2>
             </div>
             <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-              <table className="min-w-[1050px] w-full text-sm">
+              <table className="admin-responsive-table min-w-[1050px] w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                   <tr>
                     <th className="px-4 py-3">Store</th>
@@ -389,16 +389,16 @@ export default function FinancesPage() {
                         key={store.storeId}
                         className="border-t border-gray-100"
                       >
-                        <td className="px-4 py-4 font-bold text-gray-900">
+                        <td data-label="Store" className="px-4 py-4 font-bold text-gray-900">
                           {store.storeName}
                         </td>
-                        <td className="px-4 py-4 text-right">
+                        <td data-label="Commandes" className="px-4 py-4 text-right">
                           {store.orderCount}
                         </td>
-                        <td className="px-4 py-4 text-right font-semibold">
+                        <td data-label="Total CA" className="px-4 py-4 text-right font-semibold">
                           {formatCurrency(store.totalSales)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td data-label="Commission" className="px-4 py-4">
                           <div className="flex items-center gap-2">
                             <input
                               aria-label={`Commission pour ${store.storeName}`}
@@ -416,7 +416,7 @@ export default function FinancesPage() {
                                   [store.storeId]: event.target.value,
                                 }))
                               }
-                              className="w-24 rounded-lg border border-gray-200 px-2 py-1.5"
+                              className="min-h-10 w-24 rounded-lg border border-gray-200 px-2 py-1.5 text-base"
                             />
                             <span className="text-gray-500">%</span>
                             <button
@@ -424,24 +424,24 @@ export default function FinancesPage() {
                               onClick={() => saveCommission(store)}
                               disabled={busyAction !== null || loading}
                               aria-label={`Enregistrer la commission de ${store.storeName}`}
-                              className="rounded-lg p-2 text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                              className="min-h-10 min-w-10 rounded-lg p-2 text-blue-700 hover:bg-blue-50 disabled:opacity-50"
                             >
                               <Save size={16} />
                             </button>
                           </div>
                         </td>
-                        <td className="px-4 py-4 text-right font-semibold text-green-700">
+                        <td data-label="Part Admin" className="px-4 py-4 text-right font-semibold text-green-700">
                           {formatCurrency(store.adminShare)}
                         </td>
-                        <td className="px-4 py-4 text-right font-semibold">
+                        <td data-label="Part Resto" className="px-4 py-4 text-right font-semibold">
                           {formatCurrency(store.storeShare)}
                         </td>
-                        <td className="px-4 py-4 text-right">
+                        <td data-label="Action" className="px-4 py-4 text-right">
                           <button
                             type="button"
                             onClick={() => settleStore(store)}
                             disabled={busyAction !== null || loading}
-                            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-brand-yellow px-3 py-2 font-bold text-black hover:brightness-95 disabled:opacity-50"
+                            className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-brand-yellow px-3 py-2 font-bold text-black hover:brightness-95 disabled:opacity-50"
                           >
                             <CircleDollarSign size={16} />
                             {busy ? 'Traitement…' : 'Régler & Reset'}
@@ -471,7 +471,7 @@ export default function FinancesPage() {
               <h2 className="text-xl font-black text-gray-900">Livreurs</h2>
             </div>
             <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
-              <table className="min-w-[900px] w-full text-sm">
+              <table className="admin-responsive-table min-w-[900px] w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                   <tr>
                     <th className="px-4 py-3">Livreur</th>
@@ -489,19 +489,19 @@ export default function FinancesPage() {
                         key={courier.courierId}
                         className="border-t border-gray-100"
                       >
-                        <td className="px-4 py-4 font-bold text-gray-900">
+                        <td data-label="Livreur" className="px-4 py-4 font-bold text-gray-900">
                           {courier.courierName}
                         </td>
-                        <td className="px-4 py-4 text-right">
+                        <td data-label="Commandes livrées" className="px-4 py-4 text-right">
                           {courier.orderCount}
                         </td>
-                        <td className="px-4 py-4 text-right font-semibold text-brand-dark">
+                        <td data-label="À payer" className="px-4 py-4 text-right font-semibold text-brand-dark">
                           {formatCurrency(courier.pendingEarnings)}
                         </td>
-                        <td className="px-4 py-4 text-right font-semibold">
+                        <td data-label="Déjà payé" className="px-4 py-4 text-right font-semibold">
                           {formatCurrency(courier.totalPaidEarnings)}
                         </td>
-                        <td className="px-4 py-4 text-right">
+                        <td data-label="Action" className="px-4 py-4 text-right">
                           <button
                             type="button"
                             onClick={() => settleCourier(courier)}
@@ -510,7 +510,7 @@ export default function FinancesPage() {
                               loading ||
                               courier.pendingEarnings <= 0
                             }
-                            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-brand-yellow px-3 py-2 font-bold text-black hover:brightness-95 disabled:opacity-50"
+                            className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-brand-yellow px-3 py-2 font-bold text-black hover:brightness-95 disabled:opacity-50"
                           >
                             <CircleDollarSign size={16} />
                             {busy ? 'Traitement…' : 'Payer'}
@@ -523,7 +523,7 @@ export default function FinancesPage() {
                               loading ||
                               courier.pendingEarnings <= 0
                             }
-                            className="ml-2 whitespace-nowrap rounded-lg border border-gray-300 px-3 py-2 font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            className="ml-2 min-h-10 whitespace-nowrap rounded-lg border border-gray-300 px-3 py-2 font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                           >
                             Reset
                           </button>
