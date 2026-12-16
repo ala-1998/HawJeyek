@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/auth.store';
 import Layout from './components/Layout';
@@ -17,7 +18,17 @@ import FeedbackPage from './pages/FeedbackPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const isAuth = useAuthStore((s) => s.isAuthenticated);
+  const isInitializing = useAuthStore((s) => s.isInitializing);
   const user = useAuthStore((s) => s.user);
+
+  if (isInitializing) {
+    return (
+      <div className="flex min-h-screen items-center justify-center" role="status">
+        Restauration de la session...
+      </div>
+    );
+  }
+
   return isAuth && user?.role === 'admin' ? (
     <>{children}</>
   ) : (
@@ -26,6 +37,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  const initializeAuth = useAuthStore((s) => s.initialize);
+
+  useEffect(() => {
+    void initializeAuth();
+  }, [initializeAuth]);
+
   return (
     <BrowserRouter>
       <Routes>
@@ -39,6 +56,7 @@ export default function App() {
         >
           <Route path="/" element={<Navigate to="/admin" replace />} />
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/zones" element={<AdminZonesPage />} />
           <Route path="/admin/restaurants" element={<AdminRestaurantsPage />} />
           <Route path="/users" element={<UsersPage />} />
