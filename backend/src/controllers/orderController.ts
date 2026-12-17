@@ -18,6 +18,7 @@ import { estimateDeliveryPrice } from '../services/deliveryPricingService';
 import {
   notifyOrderTaken,
   broadcastOrderToNearbyCouriers,
+  clearDispatchReservation,
 } from '../services/courierDispatchService';
 import {
   getUserSockets,
@@ -640,7 +641,8 @@ export const updateOrderStatus = async (
 
       if (order.courierId) {
         await User.findByIdAndUpdate(order.courierId, {
-          currentOrderId: null,
+          $pull: { activeOrderIds: order._id },
+          $set: { currentOrderId: null },
           isAvailable: true,
         });
       }
@@ -691,6 +693,7 @@ export const updateOrderStatus = async (
         { _id: order.courierId, role: 'courier' },
         {
           $inc: { pendingEarnings: order.deliveryFee },
+          $pull: { activeOrderIds: order._id },
           $set: { currentOrderId: null, isAvailable: true },
         },
       );
@@ -856,7 +859,7 @@ export const acceptOrder = async (
     }
 
     const me = await User.findById(courierId).select(
-      'isAvailable currentOrderId',
+      'isAvailable currentOrderId activeOrderIds maxActiveOrders',
     );
     if (!me) {
       res
@@ -871,10 +874,22 @@ export const acceptOrder = async (
       });
       return;
     }
-    if (me.currentOrderId) {
-      res.status(409).json({
+    const activeCount = await Order.countDocuments({
+      courierId,
+      status: {
+        $in: [
+          OrderStatus.DRIVER_ACCEPTED,
+          OrderStatus.ACCEPTED_BY_RESTAURANT,
+          OrderStatus.ARRIVED_AT_STORE,
+          OrderStatus.PICKED_UP,
+        ],
+      },
+    });
+    const maxActiveOrders = me.maxActiveOrders ?? 3;
+    if (activeCount >= maxActiveOrders) {
+      res.status(400).json({
         success: false,
-        message: 'Vous avez déjà une course en cours.',
+        message: `Limite atteinte : ${maxActiveOrders} commandes actives maximum.`,
       });
       return;
     }
@@ -912,6 +927,8 @@ export const acceptOrder = async (
       return;
     }
 
+    clearDispatchReservation(order.id);
+
     // ✅ ETA saisi par le livreur
     const { etaMinutes: courierEta } = req.body as {
       etaMinutes?: number;
@@ -924,10 +941,10 @@ export const acceptOrder = async (
       order.etaMinutes = Math.round(courierEta);
     }
 
-    // Marque le livreur comme occupé
+    // Le livreur reste disponible tant qu'il n'a pas atteint sa limite.
     await User.findByIdAndUpdate(courierId, {
-      currentOrderId: order._id,
-      isAvailable: false,
+      $addToSet: { activeOrderIds: order._id },
+      $set: { isAvailable: true },
     });
 
     // ✅ Détecte si c'est un dépôt

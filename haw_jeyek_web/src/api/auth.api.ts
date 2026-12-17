@@ -37,6 +37,13 @@ export async function googleLogin(idToken: string): Promise<LoginResponse> {
   return data;
 }
 
+export async function facebookAuth(idToken: string): Promise<LoginResponse> {
+  const { data } = await apiClient.post<LoginResponse>('/auth/facebook', {
+    idToken,
+  });
+  return data;
+}
+
 export async function register(
   payload: RegisterPayload,
 ): Promise<RegisterResponse> {

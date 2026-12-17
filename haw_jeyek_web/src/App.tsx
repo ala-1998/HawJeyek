@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import CheckoutPage from './pages/CheckoutPage';
+import CompleteProfilePage from './pages/CompleteProfilePage';
 import CourierDashboard from './pages/CourierDashboard';
 import CourierActiveDeliveryPage from './pages/CourierActiveDeliveryPage';
 import CourierHistoryPage from './pages/CourierHistoryPage';
@@ -31,6 +32,7 @@ export default function App() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
   const defaultPath = getDefaultPathForRole(user?.role);
+  const phoneRequired = Boolean(isAuthenticated && user && !user.phone?.trim());
 
   return (
     <>
@@ -41,7 +43,13 @@ export default function App() {
           path="/"
           element={
             <Navigate
-              to={isAuthenticated && user ? defaultPath : '/login'}
+              to={
+                phoneRequired
+                  ? '/complete-profile'
+                  : isAuthenticated && user
+                    ? defaultPath
+                    : '/login'
+              }
               replace
             />
           }
@@ -49,7 +57,9 @@ export default function App() {
         <Route
           path="/login"
           element={
-            isAuthenticated && user && defaultPath !== '/login' ? (
+            isAuthenticated && user && phoneRequired ? (
+              <Navigate to="/complete-profile" replace />
+            ) : isAuthenticated && user && defaultPath !== '/login' ? (
               <Navigate to={defaultPath} replace />
             ) : (
               <LoginPage />
@@ -59,10 +69,22 @@ export default function App() {
         <Route
           path="/register"
           element={
-            isAuthenticated && user && defaultPath !== '/login' ? (
+            isAuthenticated && user && phoneRequired ? (
+              <Navigate to="/complete-profile" replace />
+            ) : isAuthenticated && user && defaultPath !== '/login' ? (
               <Navigate to={defaultPath} replace />
             ) : (
               <RegisterPage />
+            )
+          }
+        />
+        <Route
+          path="/complete-profile"
+          element={
+            isAuthenticated && user ? (
+              <CompleteProfilePage />
+            ) : (
+              <Navigate to="/login" replace />
             )
           }
         />

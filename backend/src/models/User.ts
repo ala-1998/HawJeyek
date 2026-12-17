@@ -25,6 +25,8 @@ export interface IUser {
   fcmToken?: string;
   fcmTokenUpdatedAt?: Date;
   currentOrderId?: Types.ObjectId | null;
+  activeOrderIds: Types.ObjectId[];
+  maxActiveOrders: number;
   lastLocationAt?: Date;
   pendingEarnings: number;
   totalPaidEarnings: number;
@@ -82,6 +84,12 @@ const userSchema = new Schema<IUser>(
       ref: 'Order',
       default: null,
     },
+    activeOrderIds: {
+      type: [Schema.Types.ObjectId],
+      ref: 'Order',
+      default: [],
+    },
+    maxActiveOrders: { type: Number, default: 3, min: 1, max: 20 },
     pendingEarnings: { type: Number, default: 0, min: 0 },
     totalPaidEarnings: { type: Number, default: 0, min: 0 },
     lastLocationAt: { type: Date },

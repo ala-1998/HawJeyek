@@ -4,6 +4,9 @@ import type { CourierLocationUpdate, OrderSocket } from './socket';
 export interface CourierStats {
   isAvailable: boolean;
   currentOrderId: string | null;
+  activeOrderIds: string[];
+  maxActiveOrders: number;
+  activeCount: number;
   ratingAvg: number;
   ratingCount: number;
   earningsToday: number;
@@ -162,6 +165,13 @@ export async function fetchCourierEarnings(): Promise<CourierEarnings> {
 export async function fetchActiveCourierOrder(): Promise<CourierOrder | null> {
   const { data } = await apiClient.get<ApiResponse<CourierOrder | null>>(
     '/courier/active-order',
+  );
+  return data.data;
+}
+
+export async function fetchActiveCourierOrders(): Promise<CourierOrder[]> {
+  const { data } = await apiClient.get<ApiResponse<CourierOrder[]>>(
+    '/courier/active-orders',
   );
   return data.data;
 }

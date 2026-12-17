@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import AppHeader from './AppHeader';
 import BottomNavBar from './BottomNavBar';
 import { useAuthStore } from '../store/auth.store';
@@ -7,7 +7,8 @@ import { requestNotificationPermissionAndGetToken } from '../utils/notifications
 
 export default function AuthenticatedLayout() {
   const token = useAuthStore((state) => state.token);
-  const role = useAuthStore((state) => state.user?.role);
+  const user = useAuthStore((state) => state.user);
+  const role = user?.role;
   const { pathname } = useLocation();
   const isRestaurantDetail = pathname.startsWith('/restaurant/');
   const isCheckout = pathname === '/checkout';
@@ -28,12 +29,16 @@ export default function AuthenticatedLayout() {
     canUseBottomNavigation && !hidesBottomNavigation;
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !user?.phone?.trim()) return;
 
     requestNotificationPermissionAndGetToken().catch((error: unknown) => {
       console.error("Impossible d'enregistrer les notifications push.", error);
     });
-  }, [token]);
+  }, [token, user?.phone]);
+
+  if (token && user && !user.phone?.trim()) {
+    return <Navigate to="/complete-profile" replace />;
+  }
 
   return (
     <>

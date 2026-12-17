@@ -236,7 +236,7 @@ export const getCourierStats = async (
         },
       ]),
       User.findById(courierId).select(
-        'ratingAvg ratingCount isAvailable currentOrderId pendingEarnings totalPaidEarnings',
+        'ratingAvg ratingCount isAvailable currentOrderId activeOrderIds maxActiveOrders pendingEarnings totalPaidEarnings',
       ),
     ]);
 
@@ -245,6 +245,9 @@ export const getCourierStats = async (
       data: {
         isAvailable: me?.isAvailable ?? false,
         currentOrderId: me?.currentOrderId ?? null,
+        activeOrderIds: me?.activeOrderIds?.map((id) => id.toString()) ?? [],
+        maxActiveOrders: me?.maxActiveOrders ?? 3,
+        activeCount: me?.activeOrderIds?.length ?? 0,
         ratingAvg: me?.ratingAvg ?? 0,
         ratingCount: me?.ratingCount ?? 0,
         pendingEarnings: me?.pendingEarnings ?? 0,
@@ -307,6 +310,41 @@ export const getActiveOrder = async (
   }
 };
 
+// ---------- GET /api/courier/active-orders ----------
+
+export const getActiveOrders = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = (req as AuthedRequest).user;
+    if (!user || user.role !== 'courier') {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const orders = await Order.find({
+      courierId: new Types.ObjectId(user.id),
+      status: {
+        $in: [
+          OrderStatus.DRIVER_ACCEPTED,
+          OrderStatus.ACCEPTED_BY_RESTAURANT,
+          OrderStatus.ARRIVED_AT_STORE,
+          OrderStatus.PICKED_UP,
+        ],
+      },
+    })
+      .populate('storeId', 'name address location phone type ownerId image')
+      .populate('customerId', 'name phone avatar')
+      .sort({ createdAt: 1 });
+
+    res.status(200).json({ success: true, data: orders });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
 // ---------- GET /api/courier/pending-offers ----------
 
 export const getPendingOffers = async (
@@ -322,9 +360,24 @@ export const getPendingOffers = async (
 
     const courierId = new Types.ObjectId(user.id);
     const me = await User.findById(courierId).select(
-      'currentOrderId isAvailable',
+      'isAvailable activeOrderIds maxActiveOrders',
     );
-    if (!me || !me.isAvailable || me.currentOrderId) {
+    if (!me || !me.isAvailable) {
+      res.json({ success: true, data: null });
+      return;
+    }
+    const activeCount = await Order.countDocuments({
+      courierId,
+      status: {
+        $in: [
+          OrderStatus.DRIVER_ACCEPTED,
+          OrderStatus.ACCEPTED_BY_RESTAURANT,
+          OrderStatus.ARRIVED_AT_STORE,
+          OrderStatus.PICKED_UP,
+        ],
+      },
+    });
+    if (activeCount >= (me.maxActiveOrders ?? 3)) {
       res.json({ success: true, data: null });
       return;
     }
@@ -415,8 +468,8 @@ export const releaseCurrentOrder = async (
     }
 
     await User.findByIdAndUpdate(courierId, {
-      currentOrderId: null,
-      isAvailable: true,
+      $pull: { activeOrderIds: order?._id },
+      $set: { currentOrderId: null, isAvailable: true },
     });
 
     const io = req.app.get('io');

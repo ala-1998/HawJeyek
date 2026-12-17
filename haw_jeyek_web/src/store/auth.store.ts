@@ -5,7 +5,7 @@ export interface AuthUser {
   id?: string;
   name: string;
   email: string;
-  phone: string;
+  phone?: string | null;
   role: string;
   avatar?: string;
 }
@@ -15,7 +15,7 @@ interface AuthState {
   user: AuthUser | null;
   isAuthenticated: boolean;
   login: (token: string, user: AuthUser) => void;
-  updateUser: (user: AuthUser) => void;
+  updateUser: (user: Partial<AuthUser>) => void;
   logout: () => void;
 }
 
@@ -26,7 +26,9 @@ function isAuthUser(value: unknown): value is AuthUser {
   return (
     typeof user.name === 'string' &&
     typeof user.email === 'string' &&
-    typeof user.phone === 'string' &&
+    (typeof user.phone === 'string' ||
+      user.phone === null ||
+      user.phone === undefined) &&
     typeof user.role === 'string'
   );
 }
@@ -57,9 +59,13 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('client_user', JSON.stringify(user));
     set({ token, user, isAuthenticated: true });
   },
-  updateUser: (user) => {
-    localStorage.setItem('client_user', JSON.stringify(user));
-    set({ user });
+  updateUser: (updates) => {
+    set((state) => {
+      if (!state.user) return state;
+      const user = { ...state.user, ...updates };
+      localStorage.setItem('client_user', JSON.stringify(user));
+      return { user };
+    });
   },
   logout: () => {
     localStorage.removeItem('client_token');

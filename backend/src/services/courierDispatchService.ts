@@ -2,15 +2,42 @@ import type { Server } from 'socket.io';
 import { Types } from 'mongoose';
 
 import { User } from '../models/User';
-import { Order } from '../models/Order';
+import { Order, OrderStatus } from '../models/Order';
 import { sendToUser } from './notificationService';
 
 const OFFER_TTL_MS = 30_000;
 
 interface AvailableCourier {
   _id: Types.ObjectId;
-  fcmToken?: string | null;
+  fcmToken: string | null;
   socketIds: string[];
+  activeCount: number;
+  distanceKm: number;
+  rating: number;
+}
+
+const offeredByCourier = new Map<string, Set<string>>();
+
+export function clearDispatchReservation(orderId: string): void {
+  offeredByCourier.delete(orderId);
+}
+
+function haversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) ** 2;
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 async function findAvailableCouriers(
@@ -19,22 +46,53 @@ async function findAvailableCouriers(
   const couriers = await User.find({
     role: 'courier',
     isAvailable: true,
-    $or: [
-      { currentOrderId: null },
-      { currentOrderId: { $exists: false } },
-    ],
   })
-    .select('_id fcmToken')
+    .select('_id fcmToken location ratingAvg activeOrderIds maxActiveOrders')
     .limit(50)
     .lean();
 
-  console.log(`   🔎 ${couriers.length} courier(s) disponible(s) en base`);
+  const activeStatusCounts = await Promise.all(
+    couriers.map((courier) =>
+      Order.countDocuments({
+        courierId: courier._id,
+        status: {
+          $in: [
+            OrderStatus.DRIVER_ACCEPTED,
+            OrderStatus.ACCEPTED_BY_RESTAURANT,
+            OrderStatus.ARRIVED_AT_STORE,
+            OrderStatus.PICKED_UP,
+          ],
+        },
+      }),
+    ),
+  );
 
-  return couriers.map((c) => ({
-    _id: c._id as Types.ObjectId,
-    fcmToken: (c as unknown as { fcmToken?: string | null }).fcmToken ?? null,
-    socketIds: Array.from(userSockets.get(c._id.toString()) ?? []),
-  }));
+  const eligible = couriers
+    .map((courier, index) => {
+      const courierId = courier._id.toString();
+      const activeCount = activeStatusCounts[index];
+      const maxActiveOrders =
+        (courier as unknown as { maxActiveOrders?: number }).maxActiveOrders ?? 3;
+      if (activeCount >= maxActiveOrders) return null;
+
+      const reservedCount = Array.from(offeredByCourier.entries()).filter(
+        ([, ids]) => ids.has(courierId),
+      ).length;
+
+      return {
+        _id: courier._id as Types.ObjectId,
+        fcmToken:
+          (courier as unknown as { fcmToken?: string | null }).fcmToken ?? null,
+        socketIds: Array.from(userSockets.get(courierId) ?? []),
+        activeCount: activeCount + reservedCount,
+        distanceKm: 0,
+        rating:
+          (courier as unknown as { ratingAvg?: number }).ratingAvg ?? 0,
+      };
+    })
+    .filter((courier): courier is AvailableCourier => courier !== null);
+
+  return eligible;
 }
 
 export async function broadcastOrderToNearbyCouriers(
@@ -57,7 +115,63 @@ export async function broadcastOrderToNearbyCouriers(
 
   const [storeLng, storeLat] = store?.location?.coordinates ?? [0, 0];
 
-  const couriers = await findAvailableCouriers(userSockets);
+  let couriers = await findAvailableCouriers(userSockets);
+
+  const courierLocations = await User.find({
+    _id: { $in: couriers.map((courier) => courier._id) },
+  })
+    .select('_id location ratingAvg')
+    .lean();
+  const locationByCourier = new Map(
+    courierLocations.map((courier) => [
+      courier._id.toString(),
+      (courier as unknown as {
+        location?: { coordinates?: [number, number] };
+      }).location?.coordinates,
+    ]),
+  );
+
+  couriers = couriers
+    .map((courier) => {
+      const coordinates = locationByCourier.get(courier._id.toString());
+      const distanceKm =
+        coordinates && storeLat && storeLng
+          ? haversineKm(storeLat, storeLng, coordinates[1], coordinates[0])
+          : Number.MAX_SAFE_INTEGER;
+      return { ...courier, distanceKm };
+    })
+    .filter(
+      (courier) =>
+        !rejectedBy.includes(courier._id.toString()) &&
+        !offeredByCourier.get(orderId)?.has(courier._id.toString()),
+    )
+    .sort(
+      (left, right) =>
+        left.activeCount - right.activeCount ||
+        left.distanceKm - right.distanceKm ||
+        right.rating - left.rating,
+    );
+
+  const selected = couriers[0];
+  if (!selected) {
+    console.log(`   ⚠️ Aucun livreur disponible pour la course ${orderId}`);
+    return { notified: 0 };
+  }
+
+  const offered = offeredByCourier.get(orderId) ?? new Set<string>();
+  offered.add(selected._id.toString());
+  offeredByCourier.set(orderId, offered);
+
+  setTimeout(async () => {
+    const latest = await Order.findById(orderId).select('status');
+    if (!latest || latest.status !== 'ASSIGNING_DRIVER') return;
+    await broadcastOrderToNearbyCouriers(
+      io,
+      orderId,
+      userSockets,
+      Array.from(offeredByCourier.get(orderId) ?? []),
+    );
+  }, OFFER_TTL_MS);
 
   const customer = order.customerId as unknown as {
     name?: string;
@@ -86,9 +200,7 @@ export async function broadcastOrderToNearbyCouriers(
   let socketNotified = 0;
   let pushNotified = 0;
 
-  for (const courier of couriers) {
-    if (rejectedBy.includes(courier._id.toString())) continue;
-
+  for (const courier of [selected]) {
     // ✅ 1. Socket.io (si l'app est ouverte)
     for (const socketId of courier.socketIds) {
       io.to(socketId).emit('new_order_available', payload);

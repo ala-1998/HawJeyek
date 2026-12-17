@@ -277,7 +277,9 @@ export default function CourierRequestsPage() {
 
   const fetchRequestData = useCallback(async () => {
     const stats = await fetchCourierStats();
-    const canReceive = stats.isAvailable && !stats.currentOrderId;
+    const canReceive =
+      stats.isAvailable &&
+      stats.activeCount < stats.maxActiveOrders;
     const activeDelivery = await fetchActiveCourierOnDemandDelivery();
     const [nextDeliveries, nextOffer] = canReceive
       ? await Promise.all([
@@ -410,7 +412,8 @@ export default function CourierRequestsPage() {
           setRestaurantOffer(null);
           setShowOrderSheet(false);
           showToast(`Course ${offer.reference} acceptée.`);
-          navigate('/courier/active', { replace: true });
+          setLoading(true);
+          setRefreshKey((key) => key + 1);
           return;
         }
 
@@ -433,7 +436,7 @@ export default function CourierRequestsPage() {
         setBusyId(null);
       }
     },
-    [busyId, navigate, restaurantOffer, selectedEta, showToast],
+    [busyId, restaurantOffer, selectedEta, showToast],
   );
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import { login as loginApi } from '../api/auth.api';
 import { useAuthStore } from '../store/auth.store';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import FacebookSignInButton from '../components/FacebookSignInButton';
 
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ message?: unknown }>(error)) {
@@ -217,7 +218,12 @@ export default function LoginPage() {
     try {
       const { token, user } = await loginApi(email.trim(), password);
       saveSession(token, user);
-      navigate(getDefaultPathForRole(user.role), { replace: true });
+      navigate(
+        user.phone?.trim()
+          ? getDefaultPathForRole(user.role)
+          : '/complete-profile',
+        { replace: true },
+      );
     } catch (loginError: unknown) {
       setError(getErrorMessage(loginError));
     } finally {
@@ -343,6 +349,9 @@ export default function LoginPage() {
 
           <div className="mt-4">
             <GoogleSignInButton />
+          </div>
+          <div className="mt-3">
+            <FacebookSignInButton />
           </div>
 
           <div className="mt-8 flex items-center gap-[14px]">

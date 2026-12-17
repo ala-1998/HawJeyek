@@ -77,7 +77,12 @@ export default function GoogleSignInButton() {
       const { idToken } = await signInWithGoogle();
       const { token, user } = await googleLogin(idToken);
       useAuthStore.getState().login(token, user);
-      navigate(getDefaultPathForRole(user.role), { replace: true });
+      navigate(
+        user.phone?.trim()
+          ? getDefaultPathForRole(user.role)
+          : '/complete-profile',
+        { replace: true },
+      );
     } catch (signInError: unknown) {
       setError(getErrorMessage(signInError));
     } finally {

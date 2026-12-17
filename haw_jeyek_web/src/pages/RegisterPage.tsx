@@ -4,6 +4,7 @@ import { register } from '../api/auth.api';
 import { useAuthStore } from '../store/auth.store';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import FacebookSignInButton from '../components/FacebookSignInButton';
 
 function getErrorMessage(error: unknown): string {
   if (
@@ -74,7 +75,12 @@ export default function RegisterPage() {
         password,
       });
       saveSession(session.token, session.user);
-      navigate(getDefaultPathForRole(session.user.role), { replace: true });
+      navigate(
+        session.user.phone?.trim()
+          ? getDefaultPathForRole(session.user.role)
+          : '/complete-profile',
+        { replace: true },
+      );
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -213,6 +219,9 @@ export default function RegisterPage() {
 
           <div className="mt-4">
             <GoogleSignInButton />
+          </div>
+          <div className="mt-3">
+            <FacebookSignInButton />
           </div>
 
           <p className="mb-0 mt-6 text-center text-sm font-medium text-[#757575]">

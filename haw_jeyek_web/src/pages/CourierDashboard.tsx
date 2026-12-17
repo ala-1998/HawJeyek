@@ -365,6 +365,9 @@ export default function CourierDashboard() {
                         ? 'Vous recevez des courses'
                         : 'Activez pour recevoir des commandes'}
                     </p>
+                    <p className="mt-1 text-xs font-black text-brand-dark">
+                      {stats.activeCount}/{stats.maxActiveOrders} commandes actives
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -378,7 +381,6 @@ export default function CourierDashboard() {
                     onClick={() => void handleAvailabilityToggle()}
                     disabled={
                       availabilityBusy ||
-                      Boolean(activeOrder && activeOrder.status !== 'DELIVERED') ||
                       Boolean(activeOnDemand)
                     }
                     className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
