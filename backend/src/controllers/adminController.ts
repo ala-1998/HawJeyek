@@ -12,6 +12,7 @@ import {
 import { DeliveryZone } from '../models/DeliveryZone';
 import type { AuthedRequest } from '../types/auth';
 import { normalizeMenuOptions } from '../utils/menuOptions';
+import { getUserSockets } from '../sockets/socketHandler';
 
 const STORE_TYPES = [
   'restaurant',
@@ -26,6 +27,59 @@ function isAdmin(req: Request): boolean {
   const user = (req as AuthedRequest).user;
   return !!user && user.role === 'admin';
 }
+
+export const getDebugCouriers = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  if (!isAdmin(req)) {
+    res.status(403).json({ success: false, message: 'Accès réservé.' });
+    return;
+  }
+
+  try {
+    const couriers = await User.find({ role: 'courier' })
+      .select('_id isAvailable activeOrderIds maxActiveOrders location fcmTokens')
+      .lean();
+    const userSockets = getUserSockets();
+
+    res.status(200).json({
+      success: true,
+      data: couriers.map((courier) => {
+        const courierId = courier._id.toString();
+        const coordinates = (
+          courier as unknown as {
+            location?: { coordinates?: [number, number] };
+          }
+        ).location?.coordinates;
+        const hasLocation =
+          Array.isArray(coordinates) &&
+          coordinates.length === 2 &&
+          coordinates.every((coordinate) => Number.isFinite(coordinate));
+
+        return {
+          _id: courierId,
+          isAvailable: courier.isAvailable,
+          activeOrderIdsLength:
+            (courier as unknown as { activeOrderIds?: Types.ObjectId[] })
+              .activeOrderIds?.length ?? 0,
+          maxActiveOrders:
+            (courier as unknown as { maxActiveOrders?: number })
+              .maxActiveOrders ?? 3,
+          hasLocation,
+          fcmTokensLength:
+            (courier as unknown as { fcmTokens?: string[] }).fcmTokens
+              ?.length ?? 0,
+          socketId: Array.from(userSockets.get(courierId) ?? [])[0] ?? null,
+        };
+      }),
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
 
 // ---------- GET /api/admin/stats ----------
 

@@ -18,6 +18,7 @@ import {
   updateRestaurantCommissionPercent,
   payCourierPendingEarnings,
   resetCourierPendingEarnings,
+  getDebugCouriers,
 } from '../controllers/adminController';
 import {
   createPromoCode,
@@ -61,6 +62,7 @@ router.use(authenticate, authorize('admin'));
 
 // Stats
 router.get('/stats', getAdminStats);
+router.get('/debug/couriers', getDebugCouriers);
 
 // Users
 router.get('/users', listUsers);

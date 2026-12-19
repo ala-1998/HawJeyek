@@ -6,6 +6,7 @@ import { Order, OrderStatus } from '../models/Order';
 import { sendToUser } from './notificationService';
 
 const OFFER_TTL_MS = 30_000;
+const MAX_COURIER_DISTANCE_KM = 30;
 
 interface AvailableCourier {
   _id: Types.ObjectId;
@@ -16,7 +17,20 @@ interface AvailableCourier {
   rating: number;
 }
 
-const offeredByCourier = new Map<string, Set<string>>();
+const offeredByCourier = new Map<
+  string,
+  Map<string, number>
+>();
+
+function cleanupExpiredReservations(): void {
+  const now = Date.now();
+  for (const [orderId, reservations] of offeredByCourier.entries()) {
+    for (const [courierId, expiresAt] of reservations.entries()) {
+      if (expiresAt <= now) reservations.delete(courierId);
+    }
+    if (reservations.size === 0) offeredByCourier.delete(orderId);
+  }
+}
 
 export function clearDispatchReservation(orderId: string): void {
   offeredByCourier.delete(orderId);
@@ -43,11 +57,14 @@ function haversineKm(
 async function findAvailableCouriers(
   userSockets: Map<string, Set<string>>,
 ): Promise<AvailableCourier[]> {
+  cleanupExpiredReservations();
   const couriers = await User.find({
     role: 'courier',
     isAvailable: true,
   })
-    .select('_id fcmToken fcmTokens location ratingAvg activeOrderIds maxActiveOrders')
+    .select(
+      '_id fcmToken fcmTokens location ratingAvg activeOrderIds maxActiveOrders',
+    )
     .limit(50)
     .lean();
 
@@ -73,10 +90,18 @@ async function findAvailableCouriers(
       const activeCount = activeStatusCounts[index];
       const maxActiveOrders =
         (courier as unknown as { maxActiveOrders?: number }).maxActiveOrders ?? 3;
-      const reservedCount = Array.from(offeredByCourier.entries()).filter(
-        ([, ids]) => ids.has(courierId),
+      const activeOrderIds =
+        (courier as unknown as { activeOrderIds?: Types.ObjectId[] })
+          .activeOrderIds?.length ?? 0;
+      const reservedCount = Array.from(offeredByCourier.values()).filter(
+        (reservations) => reservations.has(courierId),
       ).length;
-      if (activeCount + reservedCount >= maxActiveOrders) return null;
+      if (
+        Math.max(activeCount, activeOrderIds) + reservedCount >=
+        maxActiveOrders
+      ) {
+        return null;
+      }
 
       return {
         _id: courier._id as Types.ObjectId,
@@ -116,6 +141,7 @@ export async function broadcastOrderToNearbyCouriers(
 
   const [storeLng, storeLat] = store?.location?.coordinates ?? [0, 0];
 
+  cleanupExpiredReservations();
   let couriers = await findAvailableCouriers(userSockets);
 
   const courierLocations = await User.find({
@@ -144,7 +170,8 @@ export async function broadcastOrderToNearbyCouriers(
     .filter(
       (courier) =>
         !rejectedBy.includes(courier._id.toString()) &&
-        !offeredByCourier.get(orderId)?.has(courier._id.toString()),
+        !offeredByCourier.get(orderId)?.has(courier._id.toString()) &&
+        courier.distanceKm <= MAX_COURIER_DISTANCE_KM,
     )
     .sort(
       (left, right) =>
@@ -155,22 +182,94 @@ export async function broadcastOrderToNearbyCouriers(
 
   const selected = couriers[0];
   if (!selected) {
-    console.log(`   ⚠️ Aucun livreur disponible pour la course ${orderId}`);
+    const [totalCouriers, onlineCouriers] = await Promise.all([
+      User.countDocuments({ role: 'courier' }),
+      User.countDocuments({ role: 'courier', isAvailable: true }),
+    ]);
+    const allCourierLocations = await User.find({
+      role: 'courier',
+      isAvailable: true,
+      location: { $exists: true, $ne: null },
+    })
+      .select('_id location activeOrderIds maxActiveOrders')
+      .lean();
+    let validLocationCount = 0;
+    let slotFreeCount = 0;
+    const courierDiagnostics = allCourierLocations.map((courier) => {
+      const coordinates = (
+        courier as unknown as {
+          location?: { coordinates?: [number, number] };
+        }
+      ).location?.coordinates;
+      const hasValidLocation =
+        Array.isArray(coordinates) &&
+        coordinates.length === 2 &&
+        coordinates.every((coordinate) => Number.isFinite(coordinate));
+      if (hasValidLocation) validLocationCount++;
+
+      const activeOrderIds =
+        (
+          courier as unknown as {
+            activeOrderIds?: Types.ObjectId[];
+          }
+        ).activeOrderIds?.length ?? 0;
+      const maxActiveOrders =
+        (courier as unknown as { maxActiveOrders?: number })
+          .maxActiveOrders ?? 3;
+      if (activeOrderIds < maxActiveOrders) slotFreeCount++;
+
+      let distanceKm: number | null = null;
+      if (hasValidLocation && storeLat && storeLng) {
+        distanceKm = haversineKm(
+          storeLat,
+          storeLng,
+          coordinates![1],
+          coordinates![0],
+        );
+      }
+      return {
+        courierId: courier._id.toString(),
+        hasValidLocation,
+        slotFree: activeOrderIds < maxActiveOrders,
+        distanceKm,
+      };
+    });
+
+    console.log(
+      `   ⚠️ Aucun livreur disponible pour la course ${orderId}`,
+      {
+        totalCouriers,
+        onlineCouriers,
+        withValidLocation: validLocationCount,
+        withSlotFree: slotFreeCount,
+        courier: 'couriers diagnostic',
+        storeLocation: storeLat && storeLng ? [storeLng, storeLat] : null,
+        courierDiagnostics,
+      },
+    );
     return { notified: 0 };
   }
 
-  const offered = offeredByCourier.get(orderId) ?? new Set<string>();
-  offered.add(selected._id.toString());
+  const offered =
+    offeredByCourier.get(orderId) ?? new Map<string, number>();
+  offered.set(selected._id.toString(), Date.now() + OFFER_TTL_MS);
   offeredByCourier.set(orderId, offered);
 
   setTimeout(async () => {
+    const reservations = offeredByCourier.get(orderId);
+    const expiresAt = reservations?.get(selected._id.toString());
+    if (expiresAt !== undefined && expiresAt <= Date.now()) {
+      reservations?.delete(selected._id.toString());
+      if (reservations?.size === 0) offeredByCourier.delete(orderId);
+    }
+
     const latest = await Order.findById(orderId).select('status');
     if (!latest || latest.status !== 'ASSIGNING_DRIVER') return;
     await broadcastOrderToNearbyCouriers(
       io,
       orderId,
       userSockets,
-      Array.from(offeredByCourier.get(orderId) ?? []),
+      Array.from(offeredByCourier.get(orderId)?.keys() ?? []),
     );
   }, OFFER_TTL_MS);
 

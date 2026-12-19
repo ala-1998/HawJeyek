@@ -219,28 +219,68 @@ export default function CourierDashboard() {
     setError('');
     try {
       let location: { lat: number; lng: number } | undefined;
-      if (nextAvailability && typeof navigator !== 'undefined' && navigator.geolocation) {
+
+      if (nextAvailability) {
+        if (
+          typeof navigator === 'undefined' ||
+          !navigator.geolocation
+        ) {
+          throw new Error(
+            'La géolocalisation n’est pas prise en charge par ce navigateur.',
+          );
+        }
+
         try {
-          const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-              enableHighAccuracy: true,
-              maximumAge: 30_000,
-              timeout: 10_000,
-            });
-          });
+          const position = await new Promise<GeolocationPosition>(
+            (resolve, reject) => {
+              navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                maximumAge: 0,
+                timeout: 15_000,
+              });
+            },
+          );
           location = {
             lat: position.coords.latitude,
             lng: position.coords.longitude,
           };
-        } catch {
-          location = undefined;
+        } catch (positionError: unknown) {
+          if (
+            typeof positionError === 'object' &&
+            positionError !== null &&
+            'code' in positionError &&
+            positionError.code === 1
+          ) {
+            throw new Error(
+              'Autorisez la localisation dans les paramètres du navigateur pour passer en ligne.',
+              { cause: positionError },
+            );
+          }
+          if (
+            typeof positionError === 'object' &&
+            positionError !== null &&
+            'code' in positionError &&
+            positionError.code === 3
+          ) {
+            throw new Error(
+              'La récupération de votre position a expiré. Réessayez.',
+              { cause: positionError },
+            );
+          }
+          throw new Error(
+            'Impossible de récupérer votre position. Réessayez.',
+            { cause: positionError },
+          );
         }
       }
+
       await setCourierAvailability(nextAvailability, location);
       setStats({ ...stats, isAvailable: nextAvailability });
       showToast(nextAvailability ? 'Vous êtes en ligne.' : 'Vous êtes hors ligne.');
     } catch (availabilityError: unknown) {
-      setError(getErrorMessage(availabilityError));
+      const message = getErrorMessage(availabilityError);
+      setError(message);
+      showToast(message, 'error');
     } finally {
       setAvailabilityBusy(false);
     }
@@ -383,9 +423,11 @@ export default function CourierDashboard() {
                       {stats.isAvailable ? 'En ligne' : 'Hors ligne'}
                     </h2>
                     <p className="mt-0.5 text-xs font-semibold text-text-secondary">
-                      {stats.isAvailable
-                        ? 'Vous recevez des courses'
-                        : 'Activez pour recevoir des commandes'}
+                      {availabilityBusy && !stats.isAvailable
+                        ? 'Recherche de votre position...'
+                        : stats.isAvailable
+                          ? 'Vous recevez des courses'
+                          : 'Activez pour recevoir des commandes'}
                     </p>
                     <p className="mt-1 text-xs font-black text-brand-dark">
                       {stats.activeCount}/{stats.maxActiveOrders} commandes actives
