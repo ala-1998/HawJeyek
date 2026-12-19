@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  closeWebNotificationsByTag,
+  showWebNotification,
+} from '../utils/webNotification';
 
 interface RingtoneOptions {
   title: string;
@@ -8,8 +12,8 @@ interface RingtoneOptions {
 
 let ringtoneAudio: HTMLAudioElement | null = null;
 let ringtoneInterval: number | null = null;
-let ringtoneNotification: Notification | null = null;
 let ringtoneActive = false;
+const RINGTONE_NOTIFICATION_TAG = 'hawjeyek-new-order';
 
 function getAudio(ringtoneUrl: string): HTMLAudioElement {
   if (!ringtoneAudio) {
@@ -75,10 +79,7 @@ export function usePersistentRingtone() {
       ringtoneAudio.pause();
       ringtoneAudio.currentTime = 0;
     }
-    if (ringtoneNotification) {
-      ringtoneNotification.close();
-      ringtoneNotification = null;
-    }
+    void closeWebNotificationsByTag(RINGTONE_NOTIFICATION_TAG);
     ringtoneActive = false;
     if (mountedRef.current) setIsPlaying(false);
   }, []);
@@ -97,17 +98,13 @@ export function usePersistentRingtone() {
         typeof Notification !== 'undefined' &&
         Notification.permission === 'granted'
       ) {
-        ringtoneNotification?.close();
-        ringtoneNotification = new Notification(options.title, {
+        void closeWebNotificationsByTag(RINGTONE_NOTIFICATION_TAG);
+        void showWebNotification(options.title, {
           body: options.body,
           icon: '/favicon.ico',
-          tag: 'hawjeyek-new-order',
+          tag: RINGTONE_NOTIFICATION_TAG,
           requireInteraction: true,
         });
-        ringtoneNotification.onclick = () => {
-          window.focus();
-          ringtoneNotification?.close();
-        };
       }
 
       const audio = getAudio(options.ringtoneUrl ?? '/sounds/new-order.mp3');
