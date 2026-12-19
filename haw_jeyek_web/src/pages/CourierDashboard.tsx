@@ -27,6 +27,7 @@ import {
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
 import Avatar from '../components/Avatar';
+import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ message?: unknown }>(error)) {
@@ -63,6 +64,13 @@ export default function CourierDashboard() {
   const socketRef = useRef<OrderSocket | null>(null);
   const activeOrderIdRef = useRef<string | null>(null);
   const hasRedirectedToActiveOrder = useRef(false);
+  const {
+    startRingtone,
+    stopRingtone,
+    enableSound,
+    soundEnabled,
+    soundBlocked,
+  } = usePersistentRingtone();
 
   useEffect(() => {
     if (loading) return;
@@ -128,6 +136,15 @@ export default function CourierDashboard() {
     const handleNewOrder = () => {
       setLoading(true);
       setRefreshKey((key) => key + 1);
+      startRingtone({
+        title: 'Nouvelle course disponible',
+        body: 'Une nouvelle commande est disponible. Répondez rapidement.',
+      });
+    };
+    const handleOrderTaken = () => {
+      stopRingtone();
+      setLoading(true);
+      setRefreshKey((key) => key + 1);
     };
 
     const handleConnectError = () => {
@@ -143,6 +160,7 @@ export default function CourierDashboard() {
     socket.on('disconnect', handleDisconnect);
     socket.on('order_status', handleOrderStatus);
     socket.on('new_order_available', handleNewOrder);
+    socket.on('order_taken', handleOrderTaken);
     socket.on('onDemand:offerAccepted', handleOnDemandUpdate);
     socket.on('onDemand:statusChanged', handleOnDemandUpdate);
 
@@ -158,6 +176,7 @@ export default function CourierDashboard() {
       socket.off('disconnect', handleDisconnect);
       socket.off('order_status', handleOrderStatus);
       socket.off('new_order_available', handleNewOrder);
+      socket.off('order_taken', handleOrderTaken);
       socket.off('onDemand:offerAccepted', handleOnDemandUpdate);
       socket.off('onDemand:statusChanged', handleOnDemandUpdate);
       const activeOrderId = activeOrderIdRef.current;
@@ -166,7 +185,7 @@ export default function CourierDashboard() {
       }
       socketRef.current = null;
     };
-  }, [joinActiveOrderRoom, token]);
+  }, [joinActiveOrderRoom, startRingtone, stopRingtone, token]);
 
   useEffect(() => {
     let active = true;
@@ -219,64 +238,44 @@ export default function CourierDashboard() {
     setError('');
     try {
       let location: { lat: number; lng: number } | undefined;
+      let locationUnavailable = false;
 
       if (nextAvailability) {
         if (
           typeof navigator === 'undefined' ||
           !navigator.geolocation
         ) {
-          throw new Error(
-            'La géolocalisation n’est pas prise en charge par ce navigateur.',
-          );
-        }
-
-        try {
-          const position = await new Promise<GeolocationPosition>(
-            (resolve, reject) => {
-              navigator.geolocation.getCurrentPosition(resolve, reject, {
-                enableHighAccuracy: true,
-                maximumAge: 0,
-                timeout: 15_000,
-              });
-            },
-          );
-          location = {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-          };
-        } catch (positionError: unknown) {
-          if (
-            typeof positionError === 'object' &&
-            positionError !== null &&
-            'code' in positionError &&
-            positionError.code === 1
-          ) {
-            throw new Error(
-              'Autorisez la localisation dans les paramètres du navigateur pour passer en ligne.',
-              { cause: positionError },
+          locationUnavailable = true;
+        } else {
+          try {
+            const position = await new Promise<GeolocationPosition>(
+              (resolve, reject) => {
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                  enableHighAccuracy: true,
+                  maximumAge: 30_000,
+                  timeout: 15_000,
+                });
+              },
             );
+            location = {
+              lat: position.coords.latitude,
+              lng: position.coords.longitude,
+            };
+          } catch {
+            locationUnavailable = true;
           }
-          if (
-            typeof positionError === 'object' &&
-            positionError !== null &&
-            'code' in positionError &&
-            positionError.code === 3
-          ) {
-            throw new Error(
-              'La récupération de votre position a expiré. Réessayez.',
-              { cause: positionError },
-            );
-          }
-          throw new Error(
-            'Impossible de récupérer votre position. Réessayez.',
-            { cause: positionError },
-          );
         }
       }
 
       await setCourierAvailability(nextAvailability, location);
       setStats({ ...stats, isAvailable: nextAvailability });
-      showToast(nextAvailability ? 'Vous êtes en ligne.' : 'Vous êtes hors ligne.');
+      if (nextAvailability && locationUnavailable) {
+        showToast(
+          'Vous êtes en ligne. Autorisez la localisation pour améliorer le suivi.',
+        );
+      } else {
+        showToast(nextAvailability ? 'Vous êtes en ligne.' : 'Vous êtes hors ligne.');
+      }
     } catch (availabilityError: unknown) {
       const message = getErrorMessage(availabilityError);
       setError(message);
@@ -462,6 +461,16 @@ export default function CourierDashboard() {
                     )}
                   </button>
                 </section>
+
+                {(soundBlocked || !soundEnabled) && (
+                  <button
+                    type="button"
+                    onClick={() => void enableSound()}
+                    className="mt-3 min-h-11 w-full rounded-[14px] border border-brand-yellow bg-brand-yellow/10 px-4 py-2 text-sm font-extrabold text-ink-black"
+                  >
+                    Activer le son des notifications
+                  </button>
+                )}
 
                 <section
                   aria-label="Gains à recevoir"

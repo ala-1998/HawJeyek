@@ -388,6 +388,7 @@ export function emitOrderAssignedToDriver(
   if (!sockets) return;
   for (const sid of sockets) {
     io.to(sid).emit('order_assigned_to_driver', payload);
+    io.to(sid).emit('new_order', payload);
   }
 }
 

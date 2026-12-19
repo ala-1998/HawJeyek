@@ -6,15 +6,14 @@ import { Order, OrderStatus } from '../models/Order';
 import { sendToUser } from './notificationService';
 
 const OFFER_TTL_MS = 30_000;
-const MAX_COURIER_DISTANCE_KM = 30;
 
 interface AvailableCourier {
   _id: Types.ObjectId;
   fcmToken: string | null;
   socketIds: string[];
   activeCount: number;
-  distanceKm: number;
   rating: number;
+  createdAt: number;
 }
 
 const offeredByCourier = new Map<
@@ -36,24 +35,6 @@ export function clearDispatchReservation(orderId: string): void {
   offeredByCourier.delete(orderId);
 }
 
-function haversineKm(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number,
-): number {
-  const toRad = (value: number) => (value * Math.PI) / 180;
-  const earthRadiusKm = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLng / 2) ** 2;
-  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 async function findAvailableCouriers(
   userSockets: Map<string, Set<string>>,
 ): Promise<AvailableCourier[]> {
@@ -63,7 +44,7 @@ async function findAvailableCouriers(
     isAvailable: true,
   })
     .select(
-      '_id fcmToken fcmTokens location ratingAvg activeOrderIds maxActiveOrders',
+      '_id fcmToken fcmTokens ratingAvg activeOrderIds maxActiveOrders createdAt',
     )
     .limit(50)
     .lean();
@@ -111,9 +92,11 @@ async function findAvailableCouriers(
           null,
         socketIds: Array.from(userSockets.get(courierId) ?? []),
         activeCount: activeCount + reservedCount,
-        distanceKm: 0,
         rating:
           (courier as unknown as { ratingAvg?: number }).ratingAvg ?? 0,
+        createdAt:
+          (courier as unknown as { createdAt?: Date }).createdAt?.getTime() ??
+          0,
       };
     })
     .filter((courier): courier is AvailableCourier => courier !== null);
@@ -140,45 +123,29 @@ export async function broadcastOrderToNearbyCouriers(
   };
 
   const [storeLng, storeLat] = store?.location?.coordinates ?? [0, 0];
-
   cleanupExpiredReservations();
   let couriers = await findAvailableCouriers(userSockets);
 
-  const courierLocations = await User.find({
-    _id: { $in: couriers.map((courier) => courier._id) },
-  })
-    .select('_id location ratingAvg')
-    .lean();
-  const locationByCourier = new Map(
-    courierLocations.map((courier) => [
-      courier._id.toString(),
-      (courier as unknown as {
-        location?: { coordinates?: [number, number] };
-      }).location?.coordinates,
-    ]),
-  );
-
   couriers = couriers
-    .map((courier) => {
-      const coordinates = locationByCourier.get(courier._id.toString());
-      const distanceKm =
-        coordinates && storeLat && storeLng
-          ? haversineKm(storeLat, storeLng, coordinates[1], coordinates[0])
-          : Number.MAX_SAFE_INTEGER;
-      return { ...courier, distanceKm };
-    })
     .filter(
       (courier) =>
         !rejectedBy.includes(courier._id.toString()) &&
-        !offeredByCourier.get(orderId)?.has(courier._id.toString()) &&
-        courier.distanceKm <= MAX_COURIER_DISTANCE_KM,
+        !offeredByCourier.get(orderId)?.has(courier._id.toString()),
     )
     .sort(
       (left, right) =>
         left.activeCount - right.activeCount ||
-        left.distanceKm - right.distanceKm ||
-        right.rating - left.rating,
+        right.rating - left.rating ||
+        left.createdAt - right.createdAt,
     );
+
+  const onlineCouriers = await User.countDocuments({
+    role: 'courier',
+    isAvailable: true,
+  });
+  console.log(
+    `   📋 ${couriers.length} courier(s) disponible(s) en base (${onlineCouriers} en ligne) pour la course ${orderId}`,
+  );
 
   const selected = couriers[0];
   if (!selected) {
@@ -186,27 +153,14 @@ export async function broadcastOrderToNearbyCouriers(
       User.countDocuments({ role: 'courier' }),
       User.countDocuments({ role: 'courier', isAvailable: true }),
     ]);
-    const allCourierLocations = await User.find({
+    const onlineCourierRecords = await User.find({
       role: 'courier',
       isAvailable: true,
-      location: { $exists: true, $ne: null },
     })
-      .select('_id location activeOrderIds maxActiveOrders')
+      .select('_id activeOrderIds maxActiveOrders')
       .lean();
-    let validLocationCount = 0;
     let slotFreeCount = 0;
-    const courierDiagnostics = allCourierLocations.map((courier) => {
-      const coordinates = (
-        courier as unknown as {
-          location?: { coordinates?: [number, number] };
-        }
-      ).location?.coordinates;
-      const hasValidLocation =
-        Array.isArray(coordinates) &&
-        coordinates.length === 2 &&
-        coordinates.every((coordinate) => Number.isFinite(coordinate));
-      if (hasValidLocation) validLocationCount++;
-
+    const courierDiagnostics = onlineCourierRecords.map((courier) => {
       const activeOrderIds =
         (
           courier as unknown as {
@@ -217,21 +171,9 @@ export async function broadcastOrderToNearbyCouriers(
         (courier as unknown as { maxActiveOrders?: number })
           .maxActiveOrders ?? 3;
       if (activeOrderIds < maxActiveOrders) slotFreeCount++;
-
-      let distanceKm: number | null = null;
-      if (hasValidLocation && storeLat && storeLng) {
-        distanceKm = haversineKm(
-          storeLat,
-          storeLng,
-          coordinates![1],
-          coordinates![0],
-        );
-      }
       return {
         courierId: courier._id.toString(),
-        hasValidLocation,
         slotFree: activeOrderIds < maxActiveOrders,
-        distanceKm,
       };
     });
 
@@ -240,10 +182,7 @@ export async function broadcastOrderToNearbyCouriers(
       {
         totalCouriers,
         onlineCouriers,
-        withValidLocation: validLocationCount,
         withSlotFree: slotFreeCount,
-        courier: 'couriers diagnostic',
-        storeLocation: storeLat && storeLng ? [storeLng, storeLat] : null,
         courierDiagnostics,
       },
     );

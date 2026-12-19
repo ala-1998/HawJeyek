@@ -13,6 +13,7 @@ import { connectSocket } from '../api/socket';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
 import Avatar from '../components/Avatar';
+import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 
 type OrderTab = 'confirmation' | 'preparing' | 'progress';
 
@@ -192,6 +193,13 @@ export default function MerchantDashboard() {
   const [prepOrder, setPrepOrder] = useState<MerchantOrder | null>(null);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const {
+    startRingtone,
+    stopRingtone,
+    enableSound,
+    soundEnabled,
+    soundBlocked,
+  } = usePersistentRingtone();
 
   const refreshDashboard = useCallback(() => {
     setError('');
@@ -203,16 +211,25 @@ export default function MerchantDashboard() {
     if (!token) return;
 
     const socket = connectSocket(token);
+    const handleNewOrder = () => {
+      startRingtone({
+        title: 'Nouvelle commande à confirmer',
+        body: 'Une commande attend votre confirmation.',
+      });
+      refreshDashboard();
+    };
     const handleOrdersChanged = () => refreshDashboard();
-    socket.on('order_assigned_to_driver', handleOrdersChanged);
+    socket.on('order_assigned_to_driver', handleNewOrder);
+    socket.on('new_order', handleNewOrder);
     socket.on('connect', handleOrdersChanged);
     if (!socket.connected) socket.connect();
 
     return () => {
-      socket.off('order_assigned_to_driver', handleOrdersChanged);
+      socket.off('order_assigned_to_driver', handleNewOrder);
+      socket.off('new_order', handleNewOrder);
       socket.off('connect', handleOrdersChanged);
     };
-  }, [refreshDashboard, token]);
+  }, [refreshDashboard, startRingtone, token]);
 
   useEffect(() => {
     let active = true;
@@ -254,6 +271,12 @@ export default function MerchantDashboard() {
     return { confirmation, preparing, progress };
   }, [orders]);
 
+  useEffect(() => {
+    if (ordersByTab.confirmation.length === 0) {
+      stopRingtone();
+    }
+  }, [ordersByTab.confirmation.length, stopRingtone]);
+
   const tabs: Array<{ key: OrderTab; label: string; count: number }> = [
     {
       key: 'confirmation',
@@ -290,6 +313,7 @@ export default function MerchantDashboard() {
     order: MerchantOrder,
     prepTimeMinutes: number,
   ): Promise<boolean> {
+    stopRingtone();
     setBusyOrderId(order._id);
     setError('');
     try {
@@ -318,6 +342,15 @@ export default function MerchantDashboard() {
   return (
     <main className="min-h-screen bg-bg text-ink-black">
       <div className="mx-auto max-w-3xl">
+        {(soundBlocked || !soundEnabled) && (
+          <button
+            type="button"
+            onClick={() => void enableSound()}
+            className="mx-4 mt-3 min-h-11 w-[calc(100%-32px)] rounded-[14px] border border-brand-yellow bg-brand-yellow/10 px-4 py-2 text-sm font-extrabold text-ink-black"
+          >
+            Activer le son des notifications
+          </button>
+        )}
         <MerchantHeader
           name={stores[0]?.name ?? 'Mon commerce'}
           notificationCount={ordersByTab.confirmation.length}

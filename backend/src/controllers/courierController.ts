@@ -44,27 +44,6 @@ export const toggleAvailability = async (
       return;
     }
 
-    if (
-      isAvailable &&
-      (
-        typeof lat !== 'number' ||
-        typeof lng !== 'number' ||
-        !Number.isFinite(lat) ||
-        !Number.isFinite(lng) ||
-        lat < -90 ||
-        lat > 90 ||
-        lng < -180 ||
-        lng > 180
-      )
-    ) {
-      res.status(400).json({
-        success: false,
-        message:
-          'Autorisez la localisation dans les paramètres du navigateur pour passer en ligne.',
-      });
-      return;
-    }
-
     const update: Record<string, unknown> = {
       isAvailable,
       lastLocationAt: new Date(),

@@ -95,6 +95,7 @@ interface JoinChatRoomResponse {
 interface ServerToClientEvents {
   order_status: (payload: OrderStatusEvent) => void;
   new_order_available: (payload: CourierOfferEvent) => void;
+  new_order: (payload: Record<string, unknown>) => void;
   order_taken: (payload: { orderId: string }) => void;
   order_assigned_to_driver: (payload: OrderAssignedToDriverEvent) => void;
   courier_position: (payload: CourierPositionEvent) => void;

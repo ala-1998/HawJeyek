@@ -25,6 +25,7 @@ import {
 } from '../api/socket';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
+import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ message?: unknown }>(error)) {
@@ -273,6 +274,13 @@ export default function CourierRequestsPage() {
   const pendingOfferIdRef = useRef<string | null>(null);
   const autoRejectAttemptedRef = useRef<string | null>(null);
   const handledPendingOfferIdsRef = useRef(new Set<string>());
+  const {
+    startRingtone,
+    stopRingtone,
+    enableSound,
+    soundEnabled,
+    soundBlocked,
+  } = usePersistentRingtone();
 
   const fetchRequestData = useCallback(async () => {
     const stats = await fetchCourierStats();
@@ -311,6 +319,10 @@ export default function CourierRequestsPage() {
           setRestaurantOffer(null);
           setShowOrderSheet(false);
         } else if (offer) {
+          startRingtone({
+            title: `Nouvelle course ${offer.reference}`,
+            body: `Chez ${offer.storeName} • ${offer.deliveryFee.toFixed(2)} DT`,
+          });
           if (pendingOfferIdRef.current !== offer.orderId) {
             pendingOfferIdRef.current = offer.orderId;
             autoRejectAttemptedRef.current = null;
@@ -326,6 +338,7 @@ export default function CourierRequestsPage() {
           setRestaurantOffer(offer);
           setShowOrderSheet(true);
         } else {
+          stopRingtone();
           pendingOfferIdRef.current = null;
           setRestaurantOffer(null);
           setShowOrderSheet(false);
@@ -343,7 +356,7 @@ export default function CourierRequestsPage() {
     return () => {
       active = false;
     };
-  }, [fetchRequestData, navigate, refreshKey]);
+  }, [fetchRequestData, navigate, refreshKey, startRingtone, stopRingtone]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -359,6 +372,17 @@ export default function CourierRequestsPage() {
     const refresh = () => {
       setLoading(true);
       setRefreshKey((key) => key + 1);
+    };
+    const handleNewOrder = () => {
+      startRingtone({
+        title: 'Nouvelle course disponible',
+        body: 'Une nouvelle commande attend votre réponse.',
+      });
+      refresh();
+    };
+    const handleOrderTaken = () => {
+      stopRingtone();
+      refresh();
     };
     const removeDelivery = (event: OnDemandDeliveryEvent) => {
       setDeliveries((current) =>
@@ -378,8 +402,8 @@ export default function CourierRequestsPage() {
       removeDelivery(event);
       navigate('/courier/active/on-demand', { replace: true });
     };
-    socket.on('new_order_available', refresh);
-    socket.on('order_taken', refresh);
+    socket.on('new_order_available', handleNewOrder);
+    socket.on('order_taken', handleOrderTaken);
     socket.on('onDemand:new', refresh);
     socket.on('onDemand:removed', handleDeliveryRemoved);
     socket.on('onDemand:offerAccepted', handleOfferAccepted);
@@ -387,20 +411,21 @@ export default function CourierRequestsPage() {
     if (!socket.connected) socket.connect();
 
     return () => {
-      socket.off('new_order_available', refresh);
-      socket.off('order_taken', refresh);
+      socket.off('new_order_available', handleNewOrder);
+      socket.off('order_taken', handleOrderTaken);
       socket.off('onDemand:new', refresh);
       socket.off('onDemand:removed', handleDeliveryRemoved);
       socket.off('onDemand:offerAccepted', handleOfferAccepted);
       socket.off('onDemand:offerRejected', refresh);
     };
-  }, [courierId, navigate, token]);
+  }, [courierId, navigate, startRingtone, stopRingtone, token]);
 
   const handleRestaurantOffer = useCallback(
     async (accept: boolean, timedOut = false) => {
       if (!restaurantOffer || busyId) return;
       const offer = restaurantOffer;
       const orderId = offer.orderId;
+      stopRingtone();
       setBusyId(orderId);
       setError('');
       try {
@@ -434,7 +459,7 @@ export default function CourierRequestsPage() {
         setBusyId(null);
       }
     },
-    [busyId, restaurantOffer, selectedEta, showToast],
+    [busyId, restaurantOffer, selectedEta, showToast, stopRingtone],
   );
 
   useEffect(() => {
@@ -536,6 +561,16 @@ export default function CourierRequestsPage() {
           </svg>
         </button>
       </header>
+
+      {(soundBlocked || !soundEnabled) && (
+        <button
+          type="button"
+          onClick={() => void enableSound()}
+          className="mx-5 mt-4 min-h-11 w-full max-w-[calc(100%-40px)] rounded-[14px] border border-brand-yellow bg-brand-yellow/10 px-4 py-2 text-sm font-extrabold text-ink-black"
+        >
+          Activer le son des notifications
+        </button>
+      )}
 
       {error && (
         <div className="mx-5 mt-4 rounded-[14px] border border-red-200 bg-red-50 p-4 text-sm text-red-800">
