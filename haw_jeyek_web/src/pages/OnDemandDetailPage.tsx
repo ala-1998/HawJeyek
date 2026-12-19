@@ -16,7 +16,6 @@ import ChatLauncher from '../components/ChatLauncher';
 import OnDemandRatingModal from '../components/OnDemandRatingModal';
 import {
   connectSocket,
-  disconnectSocket,
   type OnDemandDeliveryEvent,
   type OrderSocket,
 } from '../api/socket';
@@ -309,7 +308,6 @@ export default function OnDemandDetailPage() {
         socket.off('onDemand:offerWithdrawn', refreshFromSocket);
         socket.off('onDemand:statusChanged', refreshStatusFromSocket);
         socket.off('onDemand:cancelled', refreshFromSocket);
-        disconnectSocket();
       }
     };
   }, [id, refreshKey, token]);

@@ -22,7 +22,6 @@ import {
 } from '../api/location.api';
 import {
   connectSocket,
-  disconnectSocket,
   type OnDemandDeliveryEvent,
   type OrderSocket,
 } from '../api/socket';
@@ -754,7 +753,6 @@ function MyOnDemandDeliveries({
     if (!socket.connected) socket.connect();
     return () => {
       socket.off('onDemand:statusChanged', handleDeliveryStatus);
-      disconnectSocket();
     };
   }, [active, token]);
 

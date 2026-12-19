@@ -21,7 +21,6 @@ import {
 } from '../api/courier.api';
 import {
   connectSocket,
-  disconnectSocket,
   type OrderSocket,
   type OrderStatusEvent,
 } from '../api/socket';
@@ -126,6 +125,10 @@ export default function CourierDashboard() {
       setLoading(true);
       setRefreshKey((key) => key + 1);
     };
+    const handleNewOrder = () => {
+      setLoading(true);
+      setRefreshKey((key) => key + 1);
+    };
 
     const handleConnectError = () => {
       setSocketError('Connexion Socket.IO indisponible. Nouvelle tentative...');
@@ -139,6 +142,7 @@ export default function CourierDashboard() {
     socket.on('connect_error', handleConnectError);
     socket.on('disconnect', handleDisconnect);
     socket.on('order_status', handleOrderStatus);
+    socket.on('new_order_available', handleNewOrder);
     socket.on('onDemand:offerAccepted', handleOnDemandUpdate);
     socket.on('onDemand:statusChanged', handleOnDemandUpdate);
 
@@ -153,6 +157,7 @@ export default function CourierDashboard() {
       socket.off('connect_error', handleConnectError);
       socket.off('disconnect', handleDisconnect);
       socket.off('order_status', handleOrderStatus);
+      socket.off('new_order_available', handleNewOrder);
       socket.off('onDemand:offerAccepted', handleOnDemandUpdate);
       socket.off('onDemand:statusChanged', handleOnDemandUpdate);
       const activeOrderId = activeOrderIdRef.current;
@@ -160,7 +165,6 @@ export default function CourierDashboard() {
         socket.emit('leave_order_room', { orderId: activeOrderId });
       }
       socketRef.current = null;
-      disconnectSocket();
     };
   }, [joinActiveOrderRoom, token]);
 
@@ -214,7 +218,25 @@ export default function CourierDashboard() {
     setAvailabilityBusy(true);
     setError('');
     try {
-      await setCourierAvailability(nextAvailability);
+      let location: { lat: number; lng: number } | undefined;
+      if (nextAvailability && typeof navigator !== 'undefined' && navigator.geolocation) {
+        try {
+          const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: true,
+              maximumAge: 30_000,
+              timeout: 10_000,
+            });
+          });
+          location = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          };
+        } catch {
+          location = undefined;
+        }
+      }
+      await setCourierAvailability(nextAvailability, location);
       setStats({ ...stats, isAvailable: nextAvailability });
       showToast(nextAvailability ? 'Vous êtes en ligne.' : 'Vous êtes hors ligne.');
     } catch (availabilityError: unknown) {

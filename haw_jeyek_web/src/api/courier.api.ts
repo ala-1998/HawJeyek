@@ -213,8 +213,12 @@ export async function fetchCourierHistory(
 
 export async function setCourierAvailability(
   isAvailable: boolean,
+  location?: { lat: number; lng: number },
 ): Promise<void> {
-  await apiClient.patch('/courier/availability', { isAvailable });
+  await apiClient.patch('/courier/availability', {
+    isAvailable,
+    ...(location ? location : {}),
+  });
 }
 
 export async function acceptCourierOrder(

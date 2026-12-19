@@ -255,6 +255,13 @@ export function initSocketServer(httpServer: HttpServer): Server {
             return;
           }
 
+          await User.findByIdAndUpdate(user.id, {
+            $set: {
+              location: { type: 'Point', coordinates: [lng, lat] },
+              lastLocationAt: new Date(),
+            },
+          });
+
           const order = await Order.findById(orderId).select('courierId status');
           if (!order) return;
           if (order.courierId?.toString() !== user.id && user.role !== 'admin') {

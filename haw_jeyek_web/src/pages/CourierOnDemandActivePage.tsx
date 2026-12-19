@@ -8,7 +8,6 @@ import {
 } from '../api/courier.api';
 import {
   connectSocket,
-  disconnectSocket,
   type OnDemandDeliveryEvent,
   type OrderSocket,
 } from '../api/socket';
@@ -107,7 +106,6 @@ export default function CourierOnDemandActivePage() {
 
     return () => {
       socket.off('onDemand:statusChanged', handleDeliveryStatus);
-      disconnectSocket();
     };
   }, [token]);
 

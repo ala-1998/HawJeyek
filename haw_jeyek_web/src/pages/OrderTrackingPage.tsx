@@ -7,7 +7,6 @@ import {
 } from '../api/order.api';
 import {
   connectSocket,
-  disconnectSocket,
   type OrderSocket,
   type OrderStatusEvent,
 } from '../api/socket';
@@ -211,7 +210,6 @@ export default function OrderTrackingPage() {
       if (orderSocket.connected) {
         orderSocket.emit('leave_order_room', { orderId: id });
       }
-      disconnectSocket();
     };
   }, [id, refreshOrder, token]);
 

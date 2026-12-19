@@ -47,7 +47,7 @@ async function findAvailableCouriers(
     role: 'courier',
     isAvailable: true,
   })
-    .select('_id fcmToken location ratingAvg activeOrderIds maxActiveOrders')
+    .select('_id fcmToken fcmTokens location ratingAvg activeOrderIds maxActiveOrders')
     .limit(50)
     .lean();
 
@@ -73,16 +73,17 @@ async function findAvailableCouriers(
       const activeCount = activeStatusCounts[index];
       const maxActiveOrders =
         (courier as unknown as { maxActiveOrders?: number }).maxActiveOrders ?? 3;
-      if (activeCount >= maxActiveOrders) return null;
-
       const reservedCount = Array.from(offeredByCourier.entries()).filter(
         ([, ids]) => ids.has(courierId),
       ).length;
+      if (activeCount + reservedCount >= maxActiveOrders) return null;
 
       return {
         _id: courier._id as Types.ObjectId,
         fcmToken:
-          (courier as unknown as { fcmToken?: string | null }).fcmToken ?? null,
+          (courier as unknown as { fcmToken?: string | null }).fcmToken ??
+          (courier as unknown as { fcmTokens?: string[] }).fcmTokens?.[0] ??
+          null,
         socketIds: Array.from(userSockets.get(courierId) ?? []),
         activeCount: activeCount + reservedCount,
         distanceKm: 0,

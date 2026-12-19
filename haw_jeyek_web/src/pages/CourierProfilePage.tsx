@@ -5,6 +5,7 @@ import { useToastStore } from '../store/toast.store';
 import Avatar from '../components/Avatar';
 import ImageUploader from '../components/ImageUploader';
 import { updateMyAvatar } from '../api/user.api';
+import { requestNotificationPermissionAndGetToken } from '../utils/notifications';
 
 type ProfileIconName = 'person' | 'email' | 'phone' | 'bell' | 'language' | 'help' | 'logout';
 
@@ -123,9 +124,38 @@ export default function CourierProfilePage({
   const updateUser = useAuthStore((state) => state.updateUser);
   const showToast = useToastStore((state) => state.show);
   const navigate = useNavigate();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted',
+  );
+  const [notificationsBusy, setNotificationsBusy] = useState(false);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
+
+  async function enableNotifications() {
+    if (notificationsBusy) return;
+    setNotificationsBusy(true);
+    try {
+      const token = await requestNotificationPermissionAndGetToken();
+      if (token) {
+        setNotificationsEnabled(true);
+        showToast('Notifications activées.');
+      } else {
+        setNotificationsEnabled(false);
+        showToast('Autorisation de notification refusée.', 'error');
+      }
+    } catch (error) {
+      setNotificationsEnabled(false);
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Impossible d'activer les notifications.",
+        'error',
+      );
+    } finally {
+      setNotificationsBusy(false);
+    }
+  }
 
   async function saveAvatar(avatar: string) {
     setAvatarSaving(true);
@@ -219,19 +249,20 @@ export default function CourierProfilePage({
               type="button"
               role="switch"
               aria-checked={notificationsEnabled}
-              aria-label="Notifications"
-              onClick={() =>
-                setNotificationsEnabled((enabled) => !enabled)
-              }
-              className={`relative h-8 w-[52px] rounded-full transition-colors ${
-                notificationsEnabled ? 'bg-brand-dark' : 'bg-gray-300'
+              aria-label={notificationsEnabled ? 'Notifications activées' : 'Autoriser les notifications'}
+              disabled={notificationsBusy || notificationsEnabled}
+              onClick={() => void enableNotifications()}
+              className={`min-h-8 rounded-full px-3 text-xs font-black transition-colors disabled:cursor-default ${
+                notificationsEnabled
+                  ? 'bg-success/10 text-success'
+                  : 'bg-brand-yellow text-ink-black'
               }`}
             >
-              <span
-                className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
-                  notificationsEnabled ? 'left-[25px]' : 'left-1'
-                }`}
-              />
+              {notificationsBusy
+                ? 'Activation...'
+                : notificationsEnabled
+                  ? 'Notifications activées'
+                  : 'Autoriser les notifications'}
             </button>
           </div>
           <div className="flex w-full items-center gap-4 border-t border-surface px-4 py-4 text-left">

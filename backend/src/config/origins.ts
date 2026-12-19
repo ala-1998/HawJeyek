@@ -10,6 +10,8 @@ export function getAllowedOrigins(): string[] {
     throw new Error('CLIENT_URL must list explicit origins, not "*".');
   }
 
+  origins.push('https://haw-jeyek.vercel.app');
+
   return [...new Set(origins)];
 }
 

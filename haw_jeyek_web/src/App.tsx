@@ -27,12 +27,31 @@ import RoleRoute from './components/RoleRoute';
 import ToastViewport from './components/ToastViewport';
 import { useAuthStore } from './store/auth.store';
 import { getDefaultPathForRole } from './utils/roleNavigation';
+import { useEffect } from 'react';
+import { connectSocket, disconnectSocket } from './api/socket';
 
 export default function App() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
+  const token = useAuthStore((state) => state.token);
   const defaultPath = getDefaultPathForRole(user?.role);
   const phoneRequired = Boolean(isAuthenticated && user && !user.phone?.trim());
+
+  useEffect(() => {
+    if (!token) {
+      disconnectSocket();
+      return;
+    }
+
+    const socket = connectSocket(token);
+    if (!socket.connected) socket.connect();
+
+    return () => {
+      if (!useAuthStore.getState().token) {
+        disconnectSocket();
+      }
+    };
+  }, [token]);
 
   return (
     <>

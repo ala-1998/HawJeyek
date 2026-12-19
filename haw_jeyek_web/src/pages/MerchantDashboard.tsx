@@ -9,7 +9,7 @@ import {
   type MerchantOrder,
   type MerchantStore,
 } from '../api/merchant.api';
-import { connectSocket, disconnectSocket } from '../api/socket';
+import { connectSocket } from '../api/socket';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
 import Avatar from '../components/Avatar';
@@ -211,7 +211,6 @@ export default function MerchantDashboard() {
     return () => {
       socket.off('order_assigned_to_driver', handleOrdersChanged);
       socket.off('connect', handleOrdersChanged);
-      disconnectSocket();
     };
   }, [refreshDashboard, token]);
 

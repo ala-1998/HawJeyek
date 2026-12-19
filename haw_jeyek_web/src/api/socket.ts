@@ -150,6 +150,9 @@ let socketToken: string | null = null;
 
 export function connectSocket(token: string): OrderSocket {
   if (socket && socketToken === token) {
+    if (!socket.connected && !socket.active) {
+      socket.connect();
+    }
     return socket;
   }
 

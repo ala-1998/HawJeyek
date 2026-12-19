@@ -20,7 +20,6 @@ import {
 } from '../api/courier.api';
 import {
   connectSocket,
-  disconnectSocket,
   type OnDemandDeliveryEvent,
   type OrderSocket,
 } from '../api/socket';
@@ -394,7 +393,6 @@ export default function CourierRequestsPage() {
       socket.off('onDemand:removed', handleDeliveryRemoved);
       socket.off('onDemand:offerAccepted', handleOfferAccepted);
       socket.off('onDemand:offerRejected', refresh);
-      disconnectSocket();
     };
   }, [courierId, navigate, token]);
 

@@ -10,7 +10,6 @@ import {
 } from '../api/courier.api';
 import {
   connectSocket,
-  disconnectSocket,
   type CourierPositionEvent,
   type OrderSocket,
   type OrderStatusEvent,
@@ -314,7 +313,6 @@ export default function CourierActiveDeliveryPage() {
       }
       joinedOrderIdRef.current = null;
       socketRef.current = null;
-      disconnectSocket();
     };
   }, [joinActiveOrderRoom, token]);
 
