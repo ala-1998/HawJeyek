@@ -98,23 +98,33 @@ export function usePersistentRingtone() {
         typeof Notification !== 'undefined' &&
         Notification.permission === 'granted'
       ) {
-        void closeWebNotificationsByTag(RINGTONE_NOTIFICATION_TAG);
-        void showWebNotification(options.title, {
-          body: options.body,
-          icon: '/favicon.ico',
-          tag: RINGTONE_NOTIFICATION_TAG,
-          requireInteraction: true,
-        });
+        void (async () => {
+          try {
+            await closeWebNotificationsByTag(RINGTONE_NOTIFICATION_TAG);
+            await showWebNotification(options.title, {
+              body: options.body,
+              icon: '/favicon.ico',
+              tag: RINGTONE_NOTIFICATION_TAG,
+              requireInteraction: true,
+            });
+          } catch {
+            // Notification failures must not affect the ringtone loop.
+          }
+        })();
       }
 
       const audio = getAudio(options.ringtoneUrl ?? '/sounds/new-order.mp3');
       const ring = () => {
-        audio.currentTime = 0;
-        void audio.play().catch(() => {
+        try {
+          audio.currentTime = 0;
+          void audio.play().catch(() => {
+            if (mountedRef.current) setSoundBlocked(true);
+          });
+          if (typeof navigator !== 'undefined' && navigator.vibrate) {
+            navigator.vibrate([250, 150, 250]);
+          }
+        } catch {
           if (mountedRef.current) setSoundBlocked(true);
-        });
-        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          navigator.vibrate([250, 150, 250]);
         }
       };
 

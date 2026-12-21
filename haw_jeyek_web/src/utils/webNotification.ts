@@ -3,20 +3,32 @@ let desktopNotification: Notification | null = null;
 export async function showWebNotification(
   title: string,
   options: NotificationOptions,
-): Promise<void> {
+): Promise<boolean> {
   try {
     if (
       typeof window === 'undefined' ||
       !('Notification' in window) ||
       Notification.permission !== 'granted'
     ) {
-      return;
+      return false;
     }
 
     if ('serviceWorker' in navigator) {
-      const registration = await navigator.serviceWorker.ready;
-      await registration.showNotification(title, options);
-      return;
+      try {
+        const registration = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise<never>((_, reject) =>
+            window.setTimeout(
+              () => reject(new Error('Service worker notification timeout')),
+              2000,
+            ),
+          ),
+        ]);
+        await registration.showNotification(title, options);
+        return true;
+      } catch {
+        // Fall through to the desktop fallback when the service worker is unavailable.
+      }
     }
 
     desktopNotification?.close();
@@ -26,9 +38,11 @@ export async function showWebNotification(
       desktopNotification?.close();
       desktopNotification = null;
     };
+    return true;
   } catch {
     // Notifications are optional; autoplay, permission, or platform
     // restrictions must not interrupt the ringtone flow.
+    return false;
   }
 }
 
@@ -40,7 +54,15 @@ export async function closeWebNotificationsByTag(
     desktopNotification = null;
     if (!('serviceWorker' in navigator)) return;
 
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<never>((_, reject) =>
+        window.setTimeout(
+          () => reject(new Error('Service worker notification timeout')),
+          2000,
+        ),
+      ),
+    ]);
     const notifications = await registration.getNotifications({ tag });
     notifications.forEach((notification) => notification.close());
   } catch {
