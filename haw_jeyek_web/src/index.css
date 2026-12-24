@@ -15,6 +15,14 @@ body {
   color: #0F0F0F;
 }
 
+[dir="rtl"] body {
+  text-align: right;
+}
+
+[dir="rtl"] .rtl-mirror {
+  transform: scaleX(-1);
+}
+
 button,
 input {
   font: inherit;

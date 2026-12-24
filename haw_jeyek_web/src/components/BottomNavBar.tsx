@@ -1,9 +1,11 @@
+// RTL-ready: logical properties migrated
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { fetchClientOrders } from '../api/order.api';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
+import { useTranslation } from 'react-i18next';
 
 type NavigationIcon = 'home' | 'store' | 'orders' | 'bolt' | 'user' | 'menu' | 'chart' | 'history';
 
@@ -16,23 +18,23 @@ interface NavigationItem {
 
 const navigationByRole: Record<string, NavigationItem[]> = {
   client: [
-    { label: 'Accueil', path: '/home', icon: 'home', end: true },
-    { label: 'Boutiques', path: '/shops', icon: 'store' },
-    { label: 'Commandes', path: '/orders', icon: 'orders' },
-    { label: 'À la demande', path: '/on-demand', icon: 'bolt' },
-    { label: 'Profil', path: '/profile', icon: 'user' },
+    { label: 'common.home', path: '/home', icon: 'home', end: true },
+    { label: 'common.restaurants', path: '/shops', icon: 'store' },
+    { label: 'common.orders', path: '/orders', icon: 'orders' },
+    { label: 'common.onDemand', path: '/on-demand', icon: 'bolt' },
+    { label: 'common.profile', path: '/profile', icon: 'user' },
   ],
   courier: [
-    { label: 'Accueil', path: '/courier', icon: 'home', end: true },
-    { label: 'Demandes', path: '/courier/requests', icon: 'orders' },
-    { label: 'Historique', path: '/courier/history', icon: 'history' },
-    { label: 'Profil', path: '/courier/profile', icon: 'user' },
+    { label: 'courier.dashboard', path: '/courier', icon: 'home', end: true },
+    { label: 'courier.requests', path: '/courier/requests', icon: 'orders' },
+    { label: 'courier.history', path: '/courier/history', icon: 'history' },
+    { label: 'courier.profile', path: '/courier/profile', icon: 'user' },
   ],
   merchant: [
-    { label: 'Commandes', path: '/merchant', icon: 'orders', end: true },
-    { label: 'Menu', path: '/merchant/menu', icon: 'menu' },
-    { label: 'Stats', path: '/merchant/stats', icon: 'chart' },
-    { label: 'Profil', path: '/merchant/profile', icon: 'user' },
+    { label: 'merchant.orders', path: '/merchant', icon: 'orders', end: true },
+    { label: 'merchant.menu', path: '/merchant/menu', icon: 'menu' },
+    { label: 'merchant.stats', path: '/merchant/stats', icon: 'chart' },
+    { label: 'merchant.profile', path: '/merchant/profile', icon: 'user' },
   ],
 };
 
@@ -93,6 +95,7 @@ function NavigationItemIcon({ name }: { name: NavigationIcon }) {
 }
 
 export default function BottomNavBar() {
+  const { t } = useTranslation();
   const role = useAuthStore((state) => state.user?.role);
   const items = role ? navigationByRole[role] : undefined;
   const showToast = useToastStore((state) => state.show);
@@ -119,7 +122,7 @@ export default function BottomNavBar() {
         console.error('Unable to refresh active order count.', error);
         if (isMounted && !hasReportedError) {
           showToast(
-            'Impossible de charger le nombre de commandes actives.',
+            t('errors.networkError'),
             'error',
           );
           hasReportedError = true;
@@ -136,12 +139,12 @@ export default function BottomNavBar() {
       isMounted = false;
       window.clearInterval(intervalId);
     };
-  }, [role, showToast]);
+  }, [role, showToast, t]);
 
   if (!items) return null;
 
   return (
-    <nav className="bottom-nav" aria-label="Navigation principale">
+    <nav className="bottom-nav" aria-label={t('common.navigation')}>
       <div className="flex h-full items-center justify-around gap-1">
         {items.map((item) => {
           const badgeCount =
@@ -164,12 +167,12 @@ export default function BottomNavBar() {
               <span className="relative grid h-5 w-5 place-items-center">
                 <NavigationItemIcon name={item.icon} />
                 {badgeCount > 0 && (
-                  <span className="absolute -right-2 -top-2 grid min-h-[17px] min-w-[17px] place-items-center rounded-full bg-red-600 px-1 text-[9px] font-black leading-none text-white">
+                  <span className="absolute -end-2 -top-2 grid min-h-[17px] min-w-[17px] place-items-center rounded-full bg-red-600 px-1 text-[9px] font-black leading-none text-white">
                     {badgeCount > 99 ? '99+' : badgeCount}
                   </span>
                 )}
               </span>
-              <span className="max-w-full truncate">{item.label}</span>
+              <span className="max-w-full truncate">{t(item.label)}</span>
             </NavLink>
           );
         })}

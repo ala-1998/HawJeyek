@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import { useState } from 'react';
 
 interface AvatarProps {

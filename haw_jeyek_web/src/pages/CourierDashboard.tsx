@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import axios from 'axios';
 import {
   useCallback,
@@ -21,6 +22,7 @@ import {
 } from '../api/courier.api';
 import {
   connectSocket,
+  type CourierOfferEvent,
   type OrderSocket,
   type OrderStatusEvent,
 } from '../api/socket';
@@ -133,12 +135,13 @@ export default function CourierDashboard() {
       setLoading(true);
       setRefreshKey((key) => key + 1);
     };
-    const handleNewOrder = () => {
+    const handleNewOrder = (payload: CourierOfferEvent) => {
       setLoading(true);
       setRefreshKey((key) => key + 1);
       startRingtone({
         title: 'Nouvelle course disponible',
         body: 'Une nouvelle commande est disponible. Répondez rapidement.',
+        orderId: payload.orderId,
       });
     };
     const handleOrderTaken = () => {
@@ -455,7 +458,7 @@ export default function CourierDashboard() {
                     ) : (
                       <span
                         className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
-                          stats.isAvailable ? 'left-[25px]' : 'left-1'
+                          stats.isAvailable ? 'start-[25px]' : 'start-1'
                         }`}
                       />
                     )}
@@ -581,7 +584,7 @@ export default function CourierDashboard() {
                         : orderActionLabel}
                       <DashboardIcon
                         name="arrow"
-                        className="h-5 w-5 text-brand-yellow"
+                        className="rtl-mirror h-5 w-5 text-brand-yellow"
                       />
                     </button>
                   )}
@@ -606,7 +609,7 @@ export default function CourierDashboard() {
                         >
                           {index > 0 && (
                             <span
-                              className={`absolute right-1/2 top-[18px] h-0.5 w-full ${
+                              className={`absolute end-1/2 top-[18px] h-0.5 w-full ${
                                 index <= activeStep
                                   ? 'bg-brand-dark'
                                   : 'bg-gray-200'

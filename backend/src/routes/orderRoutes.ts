@@ -7,6 +7,7 @@ import {
   acceptOrder,
   rejectOrder,
   merchantAcceptOrder,
+  merchantCancelOrder,
   validatePromoCode,
 } from '../controllers/orderController';
 import { authenticate, authorize } from '../middlewares/authMiddleware';
@@ -29,6 +30,11 @@ router.patch(
   '/:id/merchant-accept',
   authorize('merchant'),
   merchantAcceptOrder,
+);
+router.patch(
+  '/:id/merchant-cancel',
+  authorize('merchant'),
+  merchantCancelOrder,
 );
 
 // Générique (courier principalement)

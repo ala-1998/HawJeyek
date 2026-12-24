@@ -151,10 +151,14 @@ export async function notifyCourierOrderCancelled(
   courierId: string | Types.ObjectId,
   reference: string,
   orderId: string,
+  cancelledBy: 'client' | 'restaurant' = 'client',
 ): Promise<void> {
   await sendToUser(courierId, {
     title: '❌ Commande annulée',
-    body: `La commande ${reference} a été annulée par le client.`,
+    body:
+      cancelledBy === 'restaurant'
+        ? `La commande ${reference} a été annulée par le restaurant.`
+        : `La commande ${reference} a été annulée par le client.`,
     data: {
       type: 'courier_order_cancelled',
       orderId,

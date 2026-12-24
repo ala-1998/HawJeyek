@@ -64,6 +64,7 @@ export interface MerchantOrder {
   _id: string;
   reference: string;
   status: string;
+  canCancel: boolean;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -169,5 +170,14 @@ export async function acceptMerchantOrder(
 ): Promise<void> {
   await apiClient.patch(`/orders/${orderId}/merchant-accept`, {
     prepTimeMinutes,
+  });
+}
+
+export async function cancelMerchantOrder(
+  orderId: string,
+  cancelReason?: string,
+): Promise<void> {
+  await apiClient.patch(`/orders/${orderId}/merchant-cancel`, {
+    cancelReason,
   });
 }

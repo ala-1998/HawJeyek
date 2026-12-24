@@ -117,6 +117,7 @@ export default function RestaurantFinanceDetailPage() {
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
             ['Commandes', summary.summary.orderCount.toLocaleString('fr-TN')],
+            ['Chiffre d’affaires', formatCurrency(summary.summary.revenue)],
             ['Sous-total makla', formatCurrency(summary.summary.totalSubtotalMakla)],
             ['Commissions cumulées', formatCurrency(summary.summary.totalCommissions)],
             ['Frais de livraison', formatCurrency(summary.summary.totalDeliveryFees)],

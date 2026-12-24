@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import L, { type LatLngExpression, type Marker as LeafletMarker } from 'leaflet';
 import {
@@ -367,7 +368,7 @@ export default function LocationPicker({
                   <button
                     type="button"
                     onClick={() => chooseSearchResult(result)}
-                    className="w-full border-b border-surface px-3 py-2.5 text-left text-xs font-semibold last:border-0 hover:bg-brand-yellow/10"
+                    className="w-full border-b border-surface px-3 py-2.5 text-start text-xs font-semibold last:border-0 hover:bg-brand-yellow/10"
                   >
                     {result.display_name}
                   </button>

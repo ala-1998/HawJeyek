@@ -1,3 +1,6 @@
+import { setServers } from 'dns/promises';
+setServers(['8.8.8.8', '1.1.1.1']);
+
 import 'dotenv/config';
 
 import mongoose from 'mongoose';

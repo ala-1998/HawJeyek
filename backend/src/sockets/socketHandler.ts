@@ -25,6 +25,8 @@ interface SocketAuth extends Socket {
 }
 
 const courierPositions = new Map<string, CourierPosition>();
+const merchantOrderNotifications = new Map<string, number>();
+const MERCHANT_NOTIFICATION_DEDUP_MS = 5 * 60_000;
 
 const STALE_MS = 5 * 60 * 1000;
 setInterval(() => {
@@ -367,6 +369,10 @@ export function getCourierPosition(orderId: string): CourierPosition | undefined
   return courierPositions.get(orderId);
 }
 
+export function clearMerchantOrderNotification(orderId: string): void {
+  merchantOrderNotifications.delete(orderId);
+}
+
 /**
  * ✅ NOUVELLE FONCTION : Notifie un merchant qu'un livreur vient d'accepter.
  */
@@ -384,6 +390,19 @@ export function emitOrderAssignedToDriver(
     storeName: string;
   },
 ): void {
+  const now = Date.now();
+  const dispatchedAt = merchantOrderNotifications.get(payload.orderId);
+  if (dispatchedAt !== undefined && dispatchedAt > now) {
+    console.log(
+      `⏭️ Order ${payload.orderId} déjà envoyée au merchant ${merchantId} (skip re-dispatch)`,
+    );
+    return;
+  }
+  merchantOrderNotifications.set(
+    payload.orderId,
+    now + MERCHANT_NOTIFICATION_DEDUP_MS,
+  );
+
   const sockets = userSockets.get(merchantId);
   if (!sockets) return;
   for (const sid of sockets) {

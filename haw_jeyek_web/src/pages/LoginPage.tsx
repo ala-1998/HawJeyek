@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import axios from 'axios';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +7,7 @@ import { useAuthStore } from '../store/auth.store';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import FacebookSignInButton from '../components/FacebookSignInButton';
+import { useTranslation } from 'react-i18next';
 
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ message?: unknown }>(error)) {
@@ -62,7 +64,7 @@ function LoginField({
         <span className="relative min-w-0 flex-1 self-stretch">
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute left-0 z-10 text-text-secondary transition-all ${
+            className={`pointer-events-none absolute start-0 z-10 text-text-secondary transition-all ${
               floatingLabel
                 ? 'top-[5px] text-xs'
                 : 'top-1/2 -translate-y-1/2 text-base'
@@ -83,7 +85,7 @@ function LoginField({
             required
             className={`absolute inset-0 h-full w-full min-w-0 border-0 bg-transparent text-base text-ink-black outline-none placeholder:text-text-tertiary ${
               floatingLabel ? 'pb-0 pt-4' : 'py-0'
-            } ${trailing ? 'pr-9' : ''}`}
+            } ${trailing ? 'pe-9' : ''}`}
           />
           {trailing}
         </span>
@@ -138,7 +140,7 @@ function EyeIcon({ visible }: { visible: boolean }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="h-5 w-5"
+      className="rtl-mirror h-5 w-5"
     >
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
       <circle cx="12" cy="12" r="3" />
@@ -172,7 +174,7 @@ function ForwardIcon() {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="h-5 w-5"
+      className="rtl-mirror h-5 w-5"
     >
       <path d="M5 12h14" />
       <path d="m12 5 7 7-7 7" />
@@ -201,6 +203,7 @@ function PersonAddIcon() {
 }
 
 export default function LoginPage() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [obscurePassword, setObscurePassword] = useState(true);
@@ -252,7 +255,7 @@ export default function LoginPage() {
               HawJeyek
             </p>
             <p className="mt-[10px] text-[13.5px] font-semibold tracking-[0.2px] text-[#757575]">
-              Livraison rapide et fiable
+              {t('auth.loginSubtitle')}
             </p>
           </div>
 
@@ -262,17 +265,17 @@ export default function LoginPage() {
               id="login-title"
               className="m-0 text-lg font-black text-ink-black"
             >
-              Connexion
+              {t('auth.loginTitle')}
             </h1>
           </div>
-          <p className="mb-0 ml-[14px] mt-1.5 text-[12.5px] font-medium text-[#9E9E9E]">
-            Accédez à votre compte HawJeyek
+          <p className="mb-0 ms-[14px] mt-1.5 text-[12.5px] font-medium text-[#9E9E9E]">
+            {t('auth.loginSubtitle')}
           </p>
 
           <form className="mt-[22px]" onSubmit={handleSubmit}>
             <LoginField
               id="email"
-              label="Email"
+              label={t('auth.email')}
               type="email"
               autoComplete="email"
               hint="vous@exemple.com"
@@ -284,7 +287,7 @@ export default function LoginPage() {
             <div className="mt-[14px]">
               <LoginField
                 id="password"
-                label="Mot de passe"
+                label={t('auth.password')}
                 type={obscurePassword ? 'password' : 'text'}
                 autoComplete="current-password"
                 value={password}
@@ -296,10 +299,10 @@ export default function LoginPage() {
                     onClick={() => setObscurePassword((value) => !value)}
                     aria-label={
                       obscurePassword
-                        ? 'Afficher le mot de passe'
-                        : 'Masquer le mot de passe'
+                        ? t('auth.password')
+                        : t('common.cancel')
                     }
-                    className="absolute right-0 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-[#9E9E9E] hover:text-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-yellow"
+                    className="absolute end-0 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-[#9E9E9E] hover:text-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-yellow"
                   >
                     <EyeIcon visible={!obscurePassword} />
                   </button>
@@ -312,7 +315,7 @@ export default function LoginPage() {
                 type="button"
                 className="min-h-9 px-1 py-1 text-[13px] font-bold text-brand-dark"
               >
-                Mot de passe oublié ?
+                {t('auth.forgotPassword')}
               </button>
             </div>
 
@@ -336,11 +339,11 @@ export default function LoginPage() {
                     className="h-[18px] w-[18px] animate-spin rounded-full border-2 border-black/40 border-t-black"
                     aria-hidden="true"
                   />
-                  Connexion...
+                  {t('auth.loginLoading')}
                 </>
               ) : (
                 <>
-                  Se connecter
+                  {t('auth.loginButton')}
                   <ForwardIcon />
                 </>
               )}
@@ -357,7 +360,7 @@ export default function LoginPage() {
           <div className="mt-8 flex items-center gap-[14px]">
             <span className="h-px flex-1 bg-[#EEEEEE]" />
             <span className="text-[10.5px] font-extrabold tracking-[1px] text-[#9E9E9E]">
-              NOUVEAU ?
+              {t('auth.newUser')}
             </span>
             <span className="h-px flex-1 bg-[#EEEEEE]" />
           </div>
@@ -368,7 +371,7 @@ export default function LoginPage() {
             className="mt-4 flex h-[54px] w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-[#E0E0E0] text-[15px] font-extrabold text-ink-black"
           >
             <PersonAddIcon />
-            Créer un compte
+            {t('auth.createAccount')}
           </button>
 
           <p className="mb-0 mt-7 text-center text-[11px] font-medium text-[#BDBDBD]">

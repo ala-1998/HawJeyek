@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import axios from 'axios';
 import {
   useCallback,
@@ -20,6 +21,7 @@ import {
 } from '../api/courier.api';
 import {
   connectSocket,
+  type CourierOfferEvent,
   type OnDemandDeliveryEvent,
   type OrderSocket,
 } from '../api/socket';
@@ -65,7 +67,7 @@ function RequestRoute({
           <p className="truncate text-xs font-semibold">{pickupAddress}</p>
         </div>
       </div>
-      <div className="ml-[7px] h-3 border-l border-dashed border-text-tertiary" />
+      <div className="ms-[7px] h-3 border-s border-dashed border-text-tertiary" />
       <div className="flex items-start gap-2">
         <span className="mt-0.5 text-success" aria-hidden="true">
           ●
@@ -280,6 +282,7 @@ export default function CourierRequestsPage() {
     enableSound,
     soundEnabled,
     soundBlocked,
+    newOrderBanner,
   } = usePersistentRingtone();
 
   const fetchRequestData = useCallback(async () => {
@@ -322,6 +325,7 @@ export default function CourierRequestsPage() {
           startRingtone({
             title: `Nouvelle course ${offer.reference}`,
             body: `Chez ${offer.storeName} • ${offer.deliveryFee.toFixed(2)} DT`,
+            orderId: offer.orderId,
           });
           if (pendingOfferIdRef.current !== offer.orderId) {
             pendingOfferIdRef.current = offer.orderId;
@@ -373,10 +377,11 @@ export default function CourierRequestsPage() {
       setLoading(true);
       setRefreshKey((key) => key + 1);
     };
-    const handleNewOrder = () => {
+    const handleNewOrder = (payload: CourierOfferEvent) => {
       startRingtone({
         title: 'Nouvelle course disponible',
         body: 'Une nouvelle commande attend votre réponse.',
+        orderId: payload.orderId,
       });
       refresh();
     };
@@ -562,6 +567,25 @@ export default function CourierRequestsPage() {
         </button>
       </header>
 
+      {newOrderBanner && (
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setRefreshKey((key) => key + 1);
+          }}
+          className="mx-5 mt-4 flex min-h-14 w-[calc(100%-40px)] items-center gap-3 rounded-[14px] bg-gradient-to-r from-brand-yellow via-brand-orange to-brand-dark px-4 text-start text-ink-black shadow-md"
+        >
+          <span className="text-xl" aria-hidden="true">🔔</span>
+          <span className="min-w-0 flex-1">
+            <strong className="block text-sm">{newOrderBanner.title}</strong>
+            <span className="block truncate text-xs font-semibold opacity-80">
+              Nouvelle commande - Appuyez pour voir
+            </span>
+          </span>
+        </button>
+      )}
+
       {(soundBlocked || !soundEnabled) && (
         <button
           type="button"
@@ -711,7 +735,7 @@ export default function CourierRequestsPage() {
               <p className="text-sm text-text-secondary">
                 {restaurantOffer.storeAddress}
               </p>
-              <div className="my-3 border-l border-dashed border-text-tertiary pl-3">
+              <div className="my-3 border-s border-dashed border-text-tertiary ps-3">
                 <p className="font-bold">Livraison</p>
                 <p className="text-sm text-text-secondary">
                   {restaurantOffer.customerAddress}

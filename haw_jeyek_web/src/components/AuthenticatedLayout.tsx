@@ -4,6 +4,8 @@ import AppHeader from './AppHeader';
 import BottomNavBar from './BottomNavBar';
 import { useAuthStore } from '../store/auth.store';
 import { requestNotificationPermissionAndGetToken } from '../utils/notifications';
+import IosPwaBanner from './IosPwaBanner';
+import { isIOS, isStandalone } from '../utils/platformDetect';
 
 export default function AuthenticatedLayout() {
   const token = useAuthStore((state) => state.token);
@@ -30,6 +32,7 @@ export default function AuthenticatedLayout() {
 
   useEffect(() => {
     if (!token || !user?.phone?.trim()) return;
+    if (isIOS() && !isStandalone()) return;
 
     requestNotificationPermissionAndGetToken().catch((error: unknown) => {
       console.error("Impossible d'enregistrer les notifications push.", error);
@@ -42,6 +45,7 @@ export default function AuthenticatedLayout() {
 
   return (
     <>
+      <IosPwaBanner />
       {!isCheckout &&
         !isClientProfile &&
         !isCourierPage &&

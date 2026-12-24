@@ -3,17 +3,24 @@ import {
   closeWebNotificationsByTag,
   showWebNotification,
 } from '../utils/webNotification';
+import { useAuthStore } from '../store/auth.store';
 
 interface RingtoneOptions {
   title: string;
   body: string;
+  orderId: string;
   ringtoneUrl?: string;
+}
+
+interface InAppOrderBanner {
+  title: string;
+  body: string;
+  orderId: string;
 }
 
 let ringtoneAudio: HTMLAudioElement | null = null;
 let ringtoneInterval: number | null = null;
 let ringtoneActive = false;
-const RINGTONE_NOTIFICATION_TAG = 'hawjeyek-new-order';
 
 function getAudio(ringtoneUrl: string): HTMLAudioElement {
   if (!ringtoneAudio) {
@@ -30,7 +37,11 @@ export function usePersistentRingtone() {
       : false,
   );
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [newOrderBanner, setNewOrderBanner] =
+    useState<InAppOrderBanner | null>(null);
   const mountedRef = useRef(true);
+  const seenOrderIds = useRef(new Set<string>());
+  const token = useAuthStore((state) => state.token);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -79,32 +90,38 @@ export function usePersistentRingtone() {
       ringtoneAudio.pause();
       ringtoneAudio.currentTime = 0;
     }
-    void closeWebNotificationsByTag(RINGTONE_NOTIFICATION_TAG);
+    for (const orderId of seenOrderIds.current) {
+      void closeWebNotificationsByTag(`hawjeyek-order-${orderId}`);
+    }
+    seenOrderIds.current.clear();
     ringtoneActive = false;
+    if (mountedRef.current) setNewOrderBanner(null);
     if (mountedRef.current) setIsPlaying(false);
   }, []);
 
   const startRingtone = useCallback(
     (options: RingtoneOptions) => {
-      if (ringtoneActive) return;
-      ringtoneActive = true;
-      if (mountedRef.current) setIsPlaying(true);
-
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate([250, 150, 250]);
+      if (seenOrderIds.current.has(options.orderId)) return;
+      seenOrderIds.current.add(options.orderId);
+      if (mountedRef.current) {
+        setNewOrderBanner({
+          title: options.title,
+          body: options.body,
+          orderId: options.orderId,
+        });
       }
 
+      const notificationTag = `hawjeyek-order-${options.orderId}`;
       if (
         typeof Notification !== 'undefined' &&
         Notification.permission === 'granted'
       ) {
         void (async () => {
           try {
-            await closeWebNotificationsByTag(RINGTONE_NOTIFICATION_TAG);
             await showWebNotification(options.title, {
               body: options.body,
               icon: '/favicon.ico',
-              tag: RINGTONE_NOTIFICATION_TAG,
+              tag: notificationTag,
               requireInteraction: true,
             });
           } catch {
@@ -128,13 +145,26 @@ export function usePersistentRingtone() {
         }
       };
 
+      if (!ringtoneActive) {
+        ringtoneActive = true;
+        if (mountedRef.current) setIsPlaying(true);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate([250, 150, 250]);
+        }
+      }
+
       ring();
-      ringtoneInterval = window.setInterval(ring, 3000);
+      if (ringtoneInterval === null) {
+        ringtoneInterval = window.setInterval(ring, 3000);
+      }
     },
     [],
   );
 
   useEffect(() => stopRingtone, [stopRingtone]);
+  useEffect(() => {
+    if (!token) stopRingtone();
+  }, [stopRingtone, token]);
 
   return {
     startRingtone,
@@ -143,5 +173,6 @@ export function usePersistentRingtone() {
     isPlaying,
     soundEnabled,
     soundBlocked,
+    newOrderBanner,
   };
 }

@@ -33,6 +33,7 @@ export interface RestaurantFinanceSummary {
     totalSubtotalMakla: number;
     totalCommissions: number;
     totalDeliveryFees: number;
+    revenue: number;
   };
 }
 

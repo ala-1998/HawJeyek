@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import axios from 'axios';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -319,7 +320,7 @@ export default function CheckoutPage() {
           aria-label="Retour"
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-black/5"
         >
-          <Icon name="back" className="h-6 w-6" />
+          <Icon name="back" className="rtl-mirror h-6 w-6" />
         </Link>
         <h1 className="text-lg font-black">Finaliser</h1>
       </header>
@@ -411,7 +412,7 @@ export default function CheckoutPage() {
                 </button>
               </div>
               {deliveryLocation && (
-                <p className="mt-2 pl-8 text-[11px] font-semibold text-text-tertiary">
+                <p className="mt-2 ps-8 text-[11px] font-semibold text-text-tertiary">
                   {deliveryLocation.lat.toFixed(5)}, {deliveryLocation.lng.toFixed(5)}
                 </p>
               )}
@@ -422,18 +423,18 @@ export default function CheckoutPage() {
               </p>
             )}
             {estimatingDeliveryFee && (
-              <p className="mt-2 pl-8 text-xs font-semibold text-text-secondary" role="status">
+              <p className="mt-2 ps-8 text-xs font-semibold text-text-secondary" role="status">
                 Calcul des frais de livraison...
               </p>
             )}
             {deliveryEstimate && !deliveryIsUnavailable && (
-              <p className="mt-2 pl-8 text-xs font-semibold text-text-secondary">
+              <p className="mt-2 ps-8 text-xs font-semibold text-text-secondary">
                 {deliveryEstimate.zoneName ?? 'Tarif de livraison'} ·{' '}
                 {deliveryEstimate.distanceKm.toFixed(1)} km
               </p>
             )}
             {deliveryIsUnavailable && deliveryEstimate && (
-              <p className="mt-2 pl-8 text-sm font-bold text-danger" role="alert">
+              <p className="mt-2 ps-8 text-sm font-bold text-danger" role="alert">
                 {deliveryEstimate.message ?? 'Adresse hors zone de livraison.'}{' '}
                 {deliveryEstimate.phone && (
                   <a
@@ -446,7 +447,7 @@ export default function CheckoutPage() {
               </p>
             )}
             {deliveryFeeError && (
-              <p className="mt-2 pl-8 text-sm font-semibold text-danger" role="alert">
+              <p className="mt-2 ps-8 text-sm font-semibold text-danger" role="alert">
                 {deliveryFeeError}
               </p>
             )}
@@ -535,7 +536,7 @@ export default function CheckoutPage() {
                 <span className="sr-only">Code promo</span>
                 <Icon
                   name="offer"
-                  className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary"
+                  className="absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary"
                 />
                 <input
                   type="text"
@@ -543,7 +544,7 @@ export default function CheckoutPage() {
                   onChange={(event) => updatePromoCode(event.target.value)}
                   placeholder="Saisir un code promo"
                   autoCapitalize="characters"
-                  className="h-full min-h-14 w-full rounded-[14px] border border-transparent bg-surface pl-[52px] pr-3 text-sm uppercase outline-none focus:border-brand-yellow focus:bg-white"
+                  className="h-full min-h-14 w-full rounded-[14px] border border-transparent bg-surface ps-[52px] pe-3 text-sm uppercase outline-none focus:border-brand-yellow focus:bg-white"
                 />
               </label>
               <button
@@ -575,14 +576,14 @@ export default function CheckoutPage() {
               <span className="sr-only">Notes pour la livraison</span>
               <Icon
                 name="notes"
-                className="absolute left-4 top-4 h-5 w-5 text-text-secondary"
+                className="absolute start-4 top-4 h-5 w-5 text-text-secondary"
               />
               <textarea
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 rows={3}
                 placeholder="Ex : Sonner à l'interphone..."
-                className="min-h-[96px] w-full resize-y rounded-[14px] border border-transparent bg-surface py-4 pl-[52px] pr-4 text-sm outline-none focus:border-brand-yellow focus:bg-white"
+                className="min-h-[96px] w-full resize-y rounded-[14px] border border-transparent bg-surface py-4 ps-[52px] pe-4 text-sm outline-none focus:border-brand-yellow focus:bg-white"
               />
             </label>
           </section>

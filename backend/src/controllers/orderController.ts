@@ -24,12 +24,14 @@ import {
   getUserSockets,
   emitOrderStatus,
   emitOrderAssignedToDriver,
+  clearMerchantOrderNotification,
 } from '../sockets/socketHandler';
 import {
   notifyCustomerOrderStatus,
   notifyMerchantNewOrderAssigned,
   notifyCourierOrderCancelled,
   notifyCustomerReviewRequest,
+  sendPushNotification,
 } from '../services/notificationService';
 
 // ---------- Helpers ----------
@@ -1078,6 +1080,7 @@ export const rejectOrder = async (
       order.rejectedByCouriers = rejected;
       await order.save();
     }
+    clearDispatchReservation(order.id, courierId.toString());
 
     const io = req.app.get('io');
     if (io) {
@@ -1158,9 +1161,17 @@ export const listOrders = async (
       .sort({ createdAt: -1 })
       .limit(100);
 
-    let orderData: Array<Record<string, unknown>> = orders.map((order) =>
-      order.toObject() as unknown as Record<string, unknown>,
-    );
+    const cancellableStatuses = new Set([
+      OrderStatus.CREATED,
+      OrderStatus.ASSIGNING_DRIVER,
+      OrderStatus.DRIVER_ACCEPTED,
+      OrderStatus.ACCEPTED_BY_RESTAURANT,
+    ]);
+    let orderData: Array<Record<string, unknown>> = orders.map((order) => {
+      const orderObject = order.toObject() as unknown as Record<string, unknown>;
+      orderObject.canCancel = cancellableStatuses.has(order.status);
+      return orderObject;
+    });
     if (user.role === 'client' && orders.length > 0) {
       const reviews = await Review.find({
         orderId: { $in: orders.map((order) => order._id) },
@@ -1335,6 +1346,7 @@ export const merchantAcceptOrder = async (
     order.etaMinutes = newEta;
 
     await order.save();
+    clearMerchantOrderNotification(order.id);
 
     const io = req.app.get('io');
     if (io) {
@@ -1355,6 +1367,151 @@ export const merchantAcceptOrder = async (
     ).catch(() => {});
 
     res.status(200).json({ success: true, data: order });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
+export const merchantCancelOrder = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = (req as AuthedRequest).user;
+    if (!user || user.role !== 'merchant') {
+      res.status(403).json({
+        success: false,
+        message: 'Seul un commerçant peut annuler une commande.',
+      });
+      return;
+    }
+
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+
+    const merchantId = new Types.ObjectId(user.id);
+    const order = await Order.findById(id);
+    if (!order) {
+      res.status(404).json({ success: false, message: 'Commande introuvable.' });
+      return;
+    }
+
+    const ownedStore = await Store.exists({
+      _id: order.storeId,
+      ownerId: merchantId,
+    });
+    if (!ownedStore) {
+      res.status(403).json({
+        success: false,
+        message: 'Vous ne possédez pas le commerce de cette commande.',
+      });
+      return;
+    }
+
+    const cancellableStatuses = [
+      OrderStatus.CREATED,
+      OrderStatus.ASSIGNING_DRIVER,
+      OrderStatus.DRIVER_ACCEPTED,
+      OrderStatus.ACCEPTED_BY_RESTAURANT,
+    ];
+    if (!cancellableStatuses.includes(order.status)) {
+      res.status(400).json({
+        success: false,
+        message: 'La commande ne peut plus être annulée à ce stade.',
+      });
+      return;
+    }
+
+    const { cancelReason } = req.body as { cancelReason?: unknown };
+    const reason =
+      typeof cancelReason === 'string' && cancelReason.trim()
+        ? cancelReason.trim()
+        : 'Annulée par le marchand';
+    const now = new Date();
+
+    const cancelledOrder = await Order.findOneAndUpdate(
+      { _id: order._id, status: { $in: cancellableStatuses } },
+      {
+        $set: {
+          status: OrderStatus.CANCELLED,
+          cancelledBy: 'merchant',
+          cancelReason: reason,
+        },
+        $push: {
+          statusHistory: {
+            status: OrderStatus.CANCELLED,
+            at: now,
+            actorRole: 'merchant',
+            actorId: merchantId,
+            note: `Annulée par le marchand: ${reason}`,
+          },
+        },
+      },
+      { new: true, runValidators: true },
+    );
+
+    if (!cancelledOrder) {
+      res.status(409).json({
+        success: false,
+        message: 'La commande a déjà été mise à jour.',
+      });
+      return;
+    }
+
+    if (cancelledOrder.courierId) {
+      await User.findByIdAndUpdate(cancelledOrder.courierId, {
+        $pull: { activeOrderIds: cancelledOrder._id },
+        $set: { currentOrderId: null, isAvailable: true },
+      });
+    }
+
+    clearMerchantOrderNotification(cancelledOrder.id);
+
+    const io = req.app.get('io');
+    if (io) {
+      emitOrderStatus(io, cancelledOrder.id, OrderStatus.CANCELLED);
+
+      const userSockets = getUserSockets();
+      for (const userId of [
+        cancelledOrder.customerId.toString(),
+        cancelledOrder.courierId?.toString(),
+      ]) {
+        if (!userId) continue;
+        for (const socketId of userSockets.get(userId) ?? []) {
+          io.to(socketId).emit('order_status', {
+            orderId: cancelledOrder.id,
+            status: OrderStatus.CANCELLED,
+            at: now.getTime(),
+          });
+        }
+      }
+    }
+
+    sendPushNotification(
+      cancelledOrder.customerId,
+      'Commande annulée',
+      'Votre commande a été annulée par le restaurant',
+      {
+        type: 'order_status',
+        orderId: cancelledOrder.id,
+        status: OrderStatus.CANCELLED,
+      },
+    ).catch(() => {});
+
+    if (cancelledOrder.courierId) {
+      notifyCourierOrderCancelled(
+        cancelledOrder.courierId,
+        cancelledOrder.reference,
+        cancelledOrder.id,
+        'restaurant',
+      ).catch(() => {});
+    }
+
+    res.status(200).json({ success: true, order: cancelledOrder });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     res.status(500).json({ success: false, message });

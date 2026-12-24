@@ -1,9 +1,12 @@
+// RTL-ready: logical properties migrated
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../store/auth.store';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
 import Avatar from './Avatar';
+import { useTranslation } from 'react-i18next';
 
 export default function AppHeader() {
+  const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const homePath = getDefaultPathForRole(user?.role);
 
@@ -13,7 +16,7 @@ export default function AppHeader() {
         <Link
           to={homePath}
           className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink-black sm:gap-3"
-          aria-label="HawJeyek - accueil"
+          aria-label={`HawJeyek - ${t('common.home')}`}
         >
           <img
             src="/images/hawjeyek-logo.png"
@@ -27,7 +30,7 @@ export default function AppHeader() {
 
         <Link
           to="/profile"
-          aria-label="Ouvrir mon profil"
+          aria-label={t('common.profile')}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full shadow-sm transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-black"
         >
           <Avatar src={user?.avatar} name={user?.name ?? ''} size="sm" />

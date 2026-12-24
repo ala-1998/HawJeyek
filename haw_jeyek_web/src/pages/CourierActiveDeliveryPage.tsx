@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -483,7 +484,7 @@ export default function CourierActiveDeliveryPage() {
             aria-label="Retour au tableau de bord"
             className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-lg font-black shadow-sm"
           >
-            ←
+            <span className="rtl-mirror" aria-hidden="true">←</span>
           </Link>
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-black">Course en cours</h1>
@@ -699,7 +700,7 @@ export default function CourierActiveDeliveryPage() {
                       )}
                       target="_blank"
                       rel="noreferrer"
-                      className="ml-2 inline-flex min-h-9 items-center rounded-lg border border-surface px-3 text-xs font-extrabold text-text-secondary"
+                      className="ms-2 inline-flex min-h-9 items-center rounded-lg border border-surface px-3 text-xs font-extrabold text-text-secondary"
                     >
                       Itinéraire
                     </a>
@@ -752,7 +753,7 @@ export default function CourierActiveDeliveryPage() {
                     )}
                     target="_blank"
                     rel="noreferrer"
-                    className="ml-2 inline-flex min-h-9 items-center rounded-lg border border-surface px-3 text-xs font-extrabold text-text-secondary"
+                    className="ms-2 inline-flex min-h-9 items-center rounded-lg border border-surface px-3 text-xs font-extrabold text-text-secondary"
                   >
                     Itinéraire
                   </a>

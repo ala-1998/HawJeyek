@@ -1,8 +1,10 @@
+// RTL-ready: logical properties migrated
 import axios from 'axios';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   acceptMerchantOrder,
+  cancelMerchantOrder,
   fetchMerchantActiveOrders,
   fetchMerchantStores,
   toggleMerchantStoresOpen,
@@ -191,6 +193,7 @@ export default function MerchantDashboard() {
   const [storeBusy, setStoreBusy] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [prepOrder, setPrepOrder] = useState<MerchantOrder | null>(null);
+  const [cancelOrder, setCancelOrder] = useState<MerchantOrder | null>(null);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const {
@@ -211,10 +214,27 @@ export default function MerchantDashboard() {
     if (!token) return;
 
     const socket = connectSocket(token);
-    const handleNewOrder = () => {
+    const handleNewOrder = (payload: unknown) => {
+      const orderId =
+        typeof payload === 'object' &&
+        payload !== null &&
+        'orderId' in payload &&
+        typeof payload.orderId === 'string'
+          ? payload.orderId
+          : typeof payload === 'object' &&
+              payload !== null &&
+              'order' in payload &&
+              typeof payload.order === 'object' &&
+              payload.order !== null &&
+              '_id' in payload.order &&
+              typeof payload.order._id === 'string'
+            ? payload.order._id
+            : null;
+      if (!orderId) return;
       startRingtone({
         title: 'Nouvelle commande à confirmer',
         body: 'Une commande attend votre confirmation.',
+        orderId,
       });
       refreshDashboard();
     };
@@ -259,7 +279,10 @@ export default function MerchantDashboard() {
 
   const ordersByTab = useMemo(() => {
     const confirmation = orders.filter(
-      (order) => order.status === 'DRIVER_ACCEPTED',
+      (order) =>
+        order.status === 'CREATED' ||
+        order.status === 'ASSIGNING_DRIVER' ||
+        order.status === 'DRIVER_ACCEPTED',
     );
     const preparing = orders.filter(
       (order) => order.status === 'ACCEPTED_BY_RESTAURANT',
@@ -333,6 +356,29 @@ export default function MerchantDashboard() {
       return true;
     } catch (acceptError: unknown) {
       setError(getErrorMessage(acceptError));
+      return false;
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  async function handleCancelOrder(
+    order: MerchantOrder,
+    cancelReason: string,
+  ): Promise<boolean> {
+    setBusyOrderId(order._id);
+    setError('');
+    try {
+      await cancelMerchantOrder(order._id, cancelReason);
+      setOrders((current) =>
+        current.filter((item) => item._id !== order._id),
+      );
+      showToast('Commande annulée.');
+      return true;
+    } catch (cancelError: unknown) {
+      const message = getErrorMessage(cancelError);
+      setError(message);
+      showToast(message);
       return false;
     } finally {
       setBusyOrderId(null);
@@ -435,6 +481,7 @@ export default function MerchantDashboard() {
                     key={order._id}
                     order={order}
                     onAccept={() => setPrepOrder(order)}
+                    onCancel={() => setCancelOrder(order)}
                   />
                 ))}
               </div>
@@ -452,6 +499,18 @@ export default function MerchantDashboard() {
           onConfirm={async (minutes) => {
             const accepted = await handleAcceptOrder(prepOrder, minutes);
             if (accepted) setPrepOrder(null);
+          }}
+        />
+      )}
+      {cancelOrder && (
+        <CancelOrderSheet
+          busy={busyOrderId === cancelOrder._id}
+          onClose={() => {
+            if (busyOrderId !== cancelOrder._id) setCancelOrder(null);
+          }}
+          onConfirm={async (reason) => {
+            const cancelled = await handleCancelOrder(cancelOrder, reason);
+            if (cancelled) setCancelOrder(null);
           }}
         />
       )}
@@ -504,7 +563,7 @@ function MerchantHeader({
           <MerchantIcon name="bell" />
         </HeaderIconButton>
         {notificationCount > 0 && (
-          <span className="absolute right-0 top-0 grid min-h-[18px] min-w-[18px] place-items-center rounded-full border-[1.5px] border-white bg-danger px-1 text-[10px] font-black leading-[1.2] text-white">
+          <span className="absolute end-0 top-0 grid min-h-[18px] min-w-[18px] place-items-center rounded-full border-[1.5px] border-white bg-danger px-1 text-[10px] font-black leading-[1.2] text-white">
             {notificationCount > 99 ? '99+' : notificationCount}
           </span>
         )}
@@ -586,7 +645,7 @@ function OpenToggleCard({
         >
           <span
             className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
-              isOpen ? 'left-[25px]' : 'left-1'
+              isOpen ? 'start-[25px]' : 'start-1'
             }`}
           />
         </button>
@@ -617,9 +676,11 @@ function MerchantEmptyState({
 function MerchantOrderCard({
   order,
   onAccept,
+  onCancel,
 }: {
   order: MerchantOrder;
   onAccept: () => void;
+  onCancel: () => void;
 }) {
   const isNew = order.status === 'CREATED';
   const canAccept = order.status === 'DRIVER_ACCEPTED';
@@ -637,14 +698,14 @@ function MerchantOrderCard({
           <span className="h-1.5 w-1.5 rounded-full bg-current" />
           {statusLabel(order.status)}
         </span>
-        <span className="ml-auto text-[11.5px] font-semibold text-text-tertiary">
+        <span className="ms-auto text-[11.5px] font-semibold text-text-tertiary">
           {formatOrderTime(order.createdAt)}
         </span>
       </div>
 
       <div className="flex items-center gap-3 px-3.5 pt-3">
         <h2 className="text-[15px] font-black">{order.reference}</h2>
-        <span className="ml-auto text-base font-black text-brand-dark">
+        <span className="ms-auto text-base font-black text-brand-dark">
           {formatPrice(order.subtotal)}
         </span>
       </div>
@@ -665,7 +726,7 @@ function MerchantOrderCard({
             </li>
           ))}
           {order.items.length > 4 && (
-            <li className="pl-1 text-xs font-bold text-text-tertiary">
+            <li className="ps-1 text-xs font-bold text-text-tertiary">
               + {order.items.length - 4} autre(s) article(s)
             </li>
           )}
@@ -733,6 +794,18 @@ function MerchantOrderCard({
         </div>
       )}
 
+      {order.canCancel === true && (
+        <div className="px-3.5 pt-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-11 w-full rounded-[12px] border border-danger/30 bg-white px-4 text-sm font-bold text-danger transition hover:bg-danger/5"
+          >
+            Annuler la commande
+          </button>
+        </div>
+      )}
+
       {canAccept ? (
         <div className="p-3.5">
           <button
@@ -748,6 +821,68 @@ function MerchantOrderCard({
         <div className="h-3.5" />
       )}
     </article>
+  );
+}
+
+function CancelOrderSheet({
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 p-0 sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-order-title"
+        className="w-full max-w-xl rounded-t-[28px] bg-white px-5 pb-6 pt-3 shadow-2xl sm:rounded-[28px]"
+      >
+        <div className="mx-auto h-1 w-10 rounded-full bg-gray-300" />
+        <h2 id="cancel-order-title" className="mt-5 text-[17px] font-black">
+          Annuler la commande ?
+        </h2>
+        <label className="mt-4 block text-xs font-bold text-text-secondary">
+          Raison (optionnelle)
+          <textarea
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Rupture de stock, client injoignable..."
+            maxLength={500}
+            rows={4}
+            className="mt-2 w-full resize-none rounded-[14px] border border-gray-200 px-3.5 py-3 text-sm font-semibold text-ink-black outline-none focus:border-danger"
+          />
+        </label>
+        <div className="mt-6 flex gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            className="h-[50px] flex-1 rounded-[14px] border border-gray-200 text-sm font-bold disabled:opacity-50"
+          >
+            Retour
+          </button>
+          <button
+            type="button"
+            onClick={() => void onConfirm(reason)}
+            disabled={busy}
+            className="flex h-[50px] flex-[2] items-center justify-center rounded-[14px] bg-danger px-4 text-sm font-black text-white disabled:opacity-60"
+          >
+            {busy ? 'Annulation...' : 'Annuler la commande'}
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 

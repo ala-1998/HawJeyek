@@ -29,8 +29,11 @@ import { useAuthStore } from './store/auth.store';
 import { getDefaultPathForRole } from './utils/roleNavigation';
 import { useEffect } from 'react';
 import { connectSocket, disconnectSocket } from './api/socket';
+import { useDirection } from './i18n/useDirection';
+import NotificationsDebugPage from './pages/NotificationsDebugPage';
 
 export default function App() {
+  useDirection();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
   const token = useAuthStore((state) => state.token);
@@ -259,6 +262,10 @@ export default function App() {
                 <CourierProfilePage />
               </RoleRoute>
             }
+          />
+          <Route
+            path="/debug/notifications"
+            element={<NotificationsDebugPage />}
           />
         </Route>
         <Route path="*" element={<Navigate to="/login" replace />} />

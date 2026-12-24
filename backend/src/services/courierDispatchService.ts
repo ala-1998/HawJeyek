@@ -20,6 +20,11 @@ const offeredByCourier = new Map<
   string,
   Map<string, number>
 >();
+const dispatchedByCourier = new Map<
+  string,
+  Map<string, number>
+>();
+const DISPATCH_DEDUP_MS = 5 * 60_000;
 
 function cleanupExpiredReservations(): void {
   const now = Date.now();
@@ -29,10 +34,24 @@ function cleanupExpiredReservations(): void {
     }
     if (reservations.size === 0) offeredByCourier.delete(orderId);
   }
+  for (const [orderId, dispatches] of dispatchedByCourier.entries()) {
+    for (const [courierId, expiresAt] of dispatches.entries()) {
+      if (expiresAt <= now) dispatches.delete(courierId);
+    }
+    if (dispatches.size === 0) dispatchedByCourier.delete(orderId);
+  }
 }
 
-export function clearDispatchReservation(orderId: string): void {
+export function clearDispatchReservation(orderId: string, courierId?: string): void {
+  if (courierId) {
+    offeredByCourier.get(orderId)?.delete(courierId);
+    dispatchedByCourier.get(orderId)?.delete(courierId);
+    if (offeredByCourier.get(orderId)?.size === 0) offeredByCourier.delete(orderId);
+    if (dispatchedByCourier.get(orderId)?.size === 0) dispatchedByCourier.delete(orderId);
+    return;
+  }
   offeredByCourier.delete(orderId);
+  dispatchedByCourier.delete(orderId);
 }
 
 async function findAvailableCouriers(
@@ -130,7 +149,8 @@ export async function broadcastOrderToNearbyCouriers(
     .filter(
       (courier) =>
         !rejectedBy.includes(courier._id.toString()) &&
-        !offeredByCourier.get(orderId)?.has(courier._id.toString()),
+        !offeredByCourier.get(orderId)?.has(courier._id.toString()) &&
+        !dispatchedByCourier.get(orderId)?.has(courier._id.toString()),
     )
     .sort(
       (left, right) =>
@@ -189,10 +209,24 @@ export async function broadcastOrderToNearbyCouriers(
     return { notified: 0 };
   }
 
+  if (dispatchedByCourier.get(orderId)?.has(selected._id.toString())) {
+    console.log(
+      `⏭️ Order ${orderId} déjà envoyée à courier ${selected._id.toString()} (skip re-dispatch)`,
+    );
+    return { notified: 0 };
+  }
+
   const offered =
     offeredByCourier.get(orderId) ?? new Map<string, number>();
   offered.set(selected._id.toString(), Date.now() + OFFER_TTL_MS);
   offeredByCourier.set(orderId, offered);
+  const dispatches =
+    dispatchedByCourier.get(orderId) ?? new Map<string, number>();
+  dispatches.set(
+    selected._id.toString(),
+    Date.now() + DISPATCH_DEDUP_MS,
+  );
+  dispatchedByCourier.set(orderId, dispatches);
 
   setTimeout(async () => {
     const reservations = offeredByCourier.get(orderId);
@@ -201,6 +235,7 @@ export async function broadcastOrderToNearbyCouriers(
       reservations?.delete(selected._id.toString());
       if (reservations?.size === 0) offeredByCourier.delete(orderId);
     }
+    clearDispatchReservation(orderId, selected._id.toString());
 
     const latest = await Order.findById(orderId).select('status');
     if (!latest || latest.status !== 'ASSIGNING_DRIVER') return;
@@ -208,7 +243,7 @@ export async function broadcastOrderToNearbyCouriers(
       io,
       orderId,
       userSockets,
-      Array.from(offeredByCourier.get(orderId)?.keys() ?? []),
+      [selected._id.toString()],
     );
   }, OFFER_TTL_MS);
 

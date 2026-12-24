@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
-import { Order } from '../models/Order';
+import { Order, OrderStatus } from '../models/Order';
 import { Store } from '../models/Store';
 
 const roundCurrency = (value: number): number =>
@@ -43,7 +43,10 @@ export async function listRestaurantOrders(
       return;
     }
 
-    const filter = { storeId: new Types.ObjectId(storeId) };
+    const filter = {
+      storeId: new Types.ObjectId(storeId),
+      status: OrderStatus.DELIVERED,
+    };
     const [orders, total] = await Promise.all([
       Order.find(filter)
         .select(
@@ -96,8 +99,14 @@ export async function getRestaurantFinanceSummary(
         totalSubtotalMakla: number;
         totalCommissions: number;
         totalDeliveryFees: number;
+        revenue: number;
       }>([
-        { $match: { storeId: new Types.ObjectId(storeId) } },
+        {
+          $match: {
+            storeId: new Types.ObjectId(storeId),
+            status: OrderStatus.DELIVERED,
+          },
+        },
         {
           $group: {
             _id: null,
@@ -105,6 +114,14 @@ export async function getRestaurantFinanceSummary(
             totalSubtotalMakla: { $sum: { $ifNull: ['$subtotal', 0] } },
             totalCommissions: { $sum: { $ifNull: ['$commissionAmount', 0] } },
             totalDeliveryFees: { $sum: { $ifNull: ['$deliveryFee', 0] } },
+            revenue: {
+              $sum: {
+                $add: [
+                  { $ifNull: ['$subtotal', 0] },
+                  { $ifNull: ['$deliveryFee', 0] },
+                ],
+              },
+            },
           },
         },
       ]),
@@ -125,6 +142,7 @@ export async function getRestaurantFinanceSummary(
           totalSubtotalMakla: roundCurrency(totals?.totalSubtotalMakla ?? 0),
           totalCommissions: roundCurrency(totals?.totalCommissions ?? 0),
           totalDeliveryFees: roundCurrency(totals?.totalDeliveryFees ?? 0),
+          revenue: roundCurrency(totals?.revenue ?? 0),
         },
       },
     });

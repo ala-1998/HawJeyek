@@ -121,8 +121,10 @@ export const getAdminStats = async (
       User.countDocuments({ role: 'merchant' }),
       Store.countDocuments(),
       MenuItem.countDocuments(),
-      Order.countDocuments(),
-      OnDemandDelivery.countDocuments(),
+      Order.countDocuments({ status: OrderStatus.DELIVERED }),
+      OnDemandDelivery.countDocuments({
+        status: OnDemandDeliveryStatus.DELIVERED,
+      }),
       DeliveryZone.countDocuments(),
       Order.aggregate<{ _id: null; total: number }>([
         { $match: { status: OrderStatus.DELIVERED } },

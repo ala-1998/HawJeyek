@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
@@ -268,7 +269,7 @@ export default function OrderTrackingPage() {
           to="/home"
           className="inline-flex items-center gap-2 text-sm font-bold text-text-secondary hover:text-ink-black"
         >
-          <span aria-hidden="true">←</span> Retour à l’accueil
+          <span className="rtl-mirror" aria-hidden="true">←</span> Retour à l’accueil
         </Link>
 
         <header className="mt-6">

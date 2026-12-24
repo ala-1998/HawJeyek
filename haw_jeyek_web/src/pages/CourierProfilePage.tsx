@@ -1,11 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
 import Avatar from '../components/Avatar';
 import ImageUploader from '../components/ImageUploader';
-import { updateMyAvatar } from '../api/user.api';
+import {
+  fetchNotificationDiagnosticUser,
+  updateMyAvatar,
+} from '../api/user.api';
 import { requestNotificationPermissionAndGetToken } from '../utils/notifications';
+import { isIOS, isSafariTab, isStandalone } from '../utils/platformDetect';
+import { showWebNotification } from '../utils/webNotification';
 
 type ProfileIconName = 'person' | 'email' | 'phone' | 'bell' | 'language' | 'help' | 'logout';
 
@@ -131,6 +136,33 @@ export default function CourierProfilePage({
   const [notificationsBusy, setNotificationsBusy] = useState(false);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
+  const [serviceWorkersActive, setServiceWorkersActive] = useState(false);
+  const [fcmTokenRegistered, setFcmTokenRegistered] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadDiagnostics = async () => {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        if (active) setServiceWorkersActive(registrations.length > 0);
+      }
+      try {
+        const diagnosticUser = await fetchNotificationDiagnosticUser();
+        if (active) {
+          setFcmTokenRegistered(
+            Boolean(diagnosticUser.fcmToken) ||
+              (diagnosticUser.fcmTokens?.length ?? 0) > 0,
+          );
+        }
+      } catch {
+        if (active) setFcmTokenRegistered(false);
+      }
+    };
+    void loadDiagnostics();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function enableNotifications() {
     if (notificationsBusy) return;
@@ -189,6 +221,26 @@ export default function CourierProfilePage({
   function confirmLogout() {
     logout();
     navigate('/login', { replace: true });
+  }
+
+  async function testRingtone() {
+    try {
+      const audio = new Audio('/sounds/new-order.mp3');
+      await audio.play();
+      showToast('Sonnerie testée.');
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : 'La sonnerie n’a pas pu être jouée.',
+        'error',
+      );
+    }
+  }
+
+  async function testNotification() {
+    const sent = await showWebNotification('Test', { body: 'Test' });
+    showToast(sent ? 'Notification testée.' : 'Permission ou PWA requise.', sent ? 'success' : 'error');
   }
 
   return (
@@ -276,6 +328,77 @@ export default function CourierProfilePage({
             <span className="text-xl text-text-tertiary">›</span>
           </div>
         </ProfileSection>
+
+        <ProfileSection title="Diagnostic des notifications">
+          {[
+            ['PWA installée', isStandalone()],
+            [
+              'Permission notifications',
+              typeof Notification !== 'undefined' &&
+                Notification.permission === 'granted',
+            ],
+            ['Service Worker actif', serviceWorkersActive],
+            [
+              'Son autorisé',
+              localStorage.getItem('hawjeyek_ringtone_enabled') === 'true',
+            ],
+            ['FCM token enregistré', fcmTokenRegistered],
+          ].map(([label, enabled]) => (
+            <div
+              key={String(label)}
+              className="flex items-center justify-between border-b border-surface px-4 py-3"
+            >
+              <span className="text-sm font-bold">{String(label)}</span>
+              <span className={enabled ? 'font-black text-success' : 'font-black text-danger'}>
+                {enabled ? '✓' : '✗'}
+              </span>
+            </div>
+          ))}
+          {isSafariTab() && (
+            <p className="mx-4 my-3 rounded-xl border border-brand-orange/30 bg-brand-yellow/10 p-3 text-xs font-bold text-brand-dark">
+              Installez la PWA pour recevoir les notifications sur iPhone.
+            </p>
+          )}
+          <div className="flex gap-2 p-4">
+            <button
+              type="button"
+              onClick={() => void testRingtone()}
+              className="min-h-11 flex-1 rounded-[12px] border border-brand-yellow bg-brand-yellow/10 text-xs font-black"
+            >
+              Tester la sonnerie
+            </button>
+            <button
+              type="button"
+              onClick={() => void testNotification()}
+              className="min-h-11 flex-1 rounded-[12px] border border-brand-dark/20 bg-bg text-xs font-black"
+            >
+              Tester la notification
+            </button>
+          </div>
+        </ProfileSection>
+
+        {isIOS() && (
+          <ProfileSection title="Comment recevoir les notifications sur iPhone">
+            {[
+              'Ouvrir Safari (pas Chrome)',
+              'Aller sur haw-jeyek.vercel.app',
+              'Appuyer sur l’icône Partager (carré avec flèche)',
+              'Choisir « Sur l’écran d’accueil »',
+              'Ouvrir HawJeyek depuis l’icône',
+              'Autoriser les notifications',
+            ].map((step, index) => (
+              <div
+                key={step}
+                className="flex items-start gap-3 border-b border-surface px-4 py-3.5 last:border-0"
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-yellow text-xs font-black">
+                  {index + 1}
+                </span>
+                <span className="pt-1 text-sm font-bold">{step}</span>
+              </div>
+            ))}
+          </ProfileSection>
+        )}
 
         <ProfileSection title="Support">
           <button

@@ -1,3 +1,4 @@
+// RTL-ready: logical properties migrated
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -371,7 +372,7 @@ export default function HomePage() {
             role="search"
           >
             <svg
-              className="ml-4 h-5 w-5 shrink-0 text-text-secondary"
+              className="ms-4 h-5 w-5 shrink-0 text-text-secondary"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -561,7 +562,7 @@ export default function HomePage() {
               <h1 className="text-xl font-black tracking-[-0.5px]">
                 Restaurants populaires
               </h1>
-              <span className="ml-auto text-[13px] font-semibold text-text-tertiary">
+              <span className="ms-auto text-[13px] font-semibold text-text-tertiary">
                 {restaurants.length} résultats
               </span>
             </div>
@@ -595,7 +596,7 @@ export default function HomePage() {
         <Link
           to="/checkout"
           aria-label={`Ouvrir le panier, ${cartItemCount} article${cartItemCount === 1 ? '' : 's'}`}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+108px)] left-1/2 z-40 flex min-h-14 w-[calc(100%-2rem)] max-w-[760px] -translate-x-1/2 items-center justify-between rounded-2xl bg-brand-dark px-5 text-white shadow-[0_10px_28px_rgba(0,0,0,0.24)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+108px)] start-1/2 z-40 flex min-h-14 w-[calc(100%-2rem)] max-w-[760px] -translate-x-1/2 items-center justify-between rounded-2xl bg-brand-dark px-5 text-white shadow-[0_10px_28px_rgba(0,0,0,0.24)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
         >
           <span className="flex items-center gap-3">
             <span className="grid h-8 min-w-8 place-items-center rounded-full bg-brand-yellow px-2 text-xs font-black text-black">
