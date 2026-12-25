@@ -2,7 +2,6 @@ import bcrypt from 'bcryptjs';
 import mongoose, { Schema, Types } from 'mongoose';
 
 export type UserRole = 'client' | 'courier' | 'merchant' | 'admin';
-export type UserSize = 'S' | 'M' | 'L' | 'XL' | 'XXL';
 
 export interface GeoPoint {
   type: 'Point';
@@ -15,7 +14,6 @@ export interface IUser {
   password?: string;
   phone: string;
   role: UserRole;
-  size: UserSize;
   googleId?: string;
   facebookId?: string;
   avatar?: string;
@@ -73,11 +71,6 @@ const userSchema = new Schema<IUser>(
       type: String,
       enum: ['client', 'courier', 'merchant', 'admin'],
       default: 'client',
-    },
-    size: {
-      type: String,
-      enum: ['S', 'M', 'L', 'XL', 'XXL'],
-      default: 'M',
     },
     location: { type: geoPointSchema },
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },

@@ -37,6 +37,24 @@ interface ApiResponse<T> {
   data: T;
 }
 
+export interface UpdateUserPayload {
+  name: string;
+  email: string;
+  phone: string;
+  role: User['role'];
+}
+
+export async function updateUser(
+  userId: string,
+  payload: UpdateUserPayload,
+): Promise<User> {
+  const { data } = await apiClient.patch<{ success: boolean; user: User }>(
+    `/admin/users/${encodeURIComponent(userId)}`,
+    payload,
+  );
+  return data.user;
+}
+
 export async function fetchAdminMerchants(): Promise<AdminMerchant[]> {
   const { data } = await apiClient.get<ApiResponse<AdminMerchant[]>>(
     '/admin/merchants',
@@ -78,15 +96,4 @@ export async function resetUserPassword(
     `/admin/users/${encodeURIComponent(userId)}/reset-password`,
     { newPassword },
   );
-}
-
-export async function updateUserSize(
-  userId: string,
-  size: 'S' | 'M' | 'L' | 'XL' | 'XXL',
-): Promise<User> {
-  const { data } = await apiClient.patch<{ success: boolean; data: User }>(
-    `/admin/users/${encodeURIComponent(userId)}/size`,
-    { size },
-  );
-  return data.data;
 }

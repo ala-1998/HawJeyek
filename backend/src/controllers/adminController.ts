@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 
-import { User } from '../models/User';
+import { User, type UserRole } from '../models/User';
 import { Order, OrderStatus } from '../models/Order';
 import { Store } from '../models/Store';
 import { MenuItem, type IOptionGroup } from '../models/MenuItem';
@@ -390,9 +390,9 @@ export const updateUserRole = async (
   }
 };
 
-// ---------- PATCH /api/admin/users/:id/size ----------
+// ---------- PATCH /api/admin/users/:id ----------
 
-export const updateUserSize = async (
+export const updateAdminUser = async (
   req: Request<{ id: string }>,
   res: Response,
 ): Promise<void> => {
@@ -403,29 +403,122 @@ export const updateUserSize = async (
     }
 
     const { id } = req.params;
-    const { size } = req.body as { size?: string };
     if (!Types.ObjectId.isValid(id)) {
       res.status(400).json({ success: false, message: 'ID invalide.' });
       return;
     }
-    if (!size || !['S', 'M', 'L', 'XL', 'XXL'].includes(size)) {
-      res.status(400).json({ success: false, message: 'Taille invalide.' });
+
+    const body =
+      typeof req.body === 'object' && req.body !== null
+        ? (req.body as {
+            name?: unknown;
+            email?: unknown;
+            phone?: unknown;
+            role?: unknown;
+          })
+        : {};
+    const updates: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      role?: UserRole;
+    } = {};
+
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || body.name.trim().length < 2 || body.name.trim().length > 100) {
+        res.status(400).json({ success: false, message: 'Le nom est invalide.' });
+        return;
+      }
+      updates.name = body.name.trim();
+    }
+
+    if (body.email !== undefined) {
+      if (typeof body.email !== 'string') {
+        res.status(400).json({ success: false, message: 'L’adresse email est invalide.' });
+        return;
+      }
+      const email = body.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ success: false, message: 'L’adresse email est invalide.' });
+        return;
+      }
+      const existingEmail = await User.findOne({
+        email,
+        _id: { $ne: id },
+      }).select('_id').lean();
+      if (existingEmail) {
+        res.status(409).json({ success: false, message: 'Cette adresse email est déjà utilisée.' });
+        return;
+      }
+      updates.email = email;
+    }
+
+    if (body.phone !== undefined) {
+      if (typeof body.phone !== 'string') {
+        res.status(400).json({ success: false, message: 'Le numéro de téléphone est invalide.' });
+        return;
+      }
+      const phone = body.phone.replace(/\s/g, '');
+      if (!/^\+?[0-9]{8,15}$/.test(phone)) {
+        res.status(400).json({ success: false, message: 'Le numéro doit contenir entre 8 et 15 chiffres.' });
+        return;
+      }
+      const phonePattern = phone
+        .split('')
+        .map((character) => (character === '+' ? '\\+' : character))
+        .join('\\s*');
+      const existingPhone = await User.findOne({
+        phone: { $regex: `^${phonePattern}$` },
+        _id: { $ne: id },
+      }).select('_id').lean();
+      if (existingPhone) {
+        res.status(409).json({ success: false, message: 'Ce numéro de téléphone est déjà utilisé.' });
+        return;
+      }
+      updates.phone = phone;
+    }
+
+    if (body.role !== undefined) {
+      if (
+        typeof body.role !== 'string' ||
+        !['client', 'courier', 'merchant', 'admin'].includes(body.role)
+      ) {
+        res.status(400).json({ success: false, message: 'Rôle invalide.' });
+        return;
+      }
+      updates.role = body.role as UserRole;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      res.status(400).json({ success: false, message: 'Aucune modification fournie.' });
       return;
     }
 
-    const updated = await User.findByIdAndUpdate(
+    const user = await User.findByIdAndUpdate(
       id,
-      { size },
+      { $set: updates },
       { new: true, runValidators: true },
     ).select('-password');
 
-    if (!updated) {
+    if (!user) {
       res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
       return;
     }
 
-    res.json({ success: true, data: updated });
+    res.json({ success: true, user });
   } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 11000
+    ) {
+      res.status(409).json({
+        success: false,
+        message: 'Cette adresse email est déjà utilisée.',
+      });
+      return;
+    }
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     res.status(500).json({ success: false, message });
   }
