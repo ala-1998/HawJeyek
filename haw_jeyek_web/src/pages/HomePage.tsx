@@ -13,10 +13,10 @@ import RestaurantCard from '../components/RestaurantCard';
 import { useCartStore } from '../store/cart.store';
 
 const categories = [
-  { key: 'all', label: 'Tout' },
+  { key: '', label: 'Tout' },
   { key: 'pizza', label: 'Pizza' },
   { key: 'sushi', label: 'Sushi' },
-  { key: 'fastfood', label: 'Fast-food' },
+  { key: 'fast-food', label: 'Fast-food' },
   { key: 'dessert', label: 'Dessert' },
   { key: 'drink', label: 'Boissons' },
 ] as const;
@@ -30,63 +30,6 @@ function getErrorMessage(error: unknown): string {
 
   if (error instanceof Error) return error.message;
   return 'Une erreur inattendue est survenue.';
-}
-
-function CategoryIcon({ category }: { category: string }) {
-  const common = {
-    className: 'h-7 w-7',
-    viewBox: '0 0 24 24',
-    fill: 'currentColor',
-    'aria-hidden': true as const,
-  };
-
-  switch (category) {
-    case 'all':
-      return (
-        <svg {...common}>
-          <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
-        </svg>
-      );
-    case 'pizza':
-      return (
-        <svg {...common}>
-          <path d="M3 5.2 21 3l-8.8 18L3 5.2Z" />
-          <circle cx="10.2" cy="8" r="1.2" fill="#F4F4F5" />
-          <circle cx="13.8" cy="11.6" r="1.2" fill="#F4F4F5" />
-          <circle cx="10.5" cy="14.8" r="1" fill="#F4F4F5" />
-        </svg>
-      );
-    case 'sushi':
-      return (
-        <svg {...common}>
-          <path d="M3 11c0-2 3.9-3.5 9-3.5s9 1.5 9 3.5v5c0 2-4 4-9 4s-9-2-9-4v-5Z" />
-          <path d="M3 11c0 2 4 3.5 9 3.5s9-1.5 9-3.5" fill="none" stroke="#F4F4F5" strokeWidth="1.4" />
-          <path d="M7 6.5c1.2-1.2 2.8-1.7 5-1.7s3.8.5 5 1.7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      );
-    case 'fastfood':
-      return (
-        <svg {...common}>
-          <path d="M4 10a8 8 0 0 1 16 0H4Zm0 2h16v2H4zm1 4h14l-2 4H7l-2-4Z" />
-          <path d="M7 13h2m3 0h2m3 0h1" stroke="#F4F4F5" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
-      );
-    case 'dessert':
-      return (
-        <svg {...common}>
-          <path d="M7 10a5 5 0 1 1 10 0v1H7v-1Zm-1 3h12l-5 8h-2l-5-8Z" />
-          <path d="M9 10V8m6 2V8" stroke="#F4F4F5" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
-      );
-    default:
-      return (
-        <svg {...common}>
-          <path d="M6 3h12l-1 4v13H7V7L6 3Z" />
-          <path d="M7 11h10" stroke="#F4F4F5" strokeWidth="1.5" />
-          <path d="M18 5h2v5h-2" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      );
-  }
 }
 
 function PromotionCard({
@@ -174,7 +117,7 @@ export default function HomePage() {
     () => window.innerWidth > window.innerHeight,
   );
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState('');
   const carouselRef = useRef<HTMLDivElement>(null);
@@ -282,11 +225,12 @@ export default function HomePage() {
 
   function selectCategory(category: string) {
     const search = searchText.trim();
-    if (category !== selectedCategory || search !== submittedSearch) {
+    const nextCategory = category || null;
+    if (nextCategory !== selectedCategory || search !== submittedSearch) {
       setLoading(true);
       setError('');
     }
-    setSelectedCategory(category);
+    setSelectedCategory(nextCategory);
     setSubmittedSearch(search);
   }
 
@@ -395,53 +339,27 @@ export default function HomePage() {
 
           <div className={isLandscape ? 'mt-2.5' : 'mt-5'}>
             <div
-              className={`flex items-center gap-4 overflow-x-auto [&::-webkit-scrollbar]:hidden ${
-                isLandscape
-                  ? 'h-[78px] px-[18px]'
-                  : 'h-[104px] px-6'
+              className={`flex items-center gap-3 ${
+                isLandscape ? 'px-[18px]' : 'px-6'
               }`}
             >
-              {categories.map((category) => {
-                const isSelected = selectedCategory === category.key;
-                return (
-                  <button
-                    key={category.key}
-                    type="button"
-                    onClick={() => selectCategory(category.key)}
-                    className="flex shrink-0 flex-col items-center"
-                    aria-pressed={isSelected}
-                  >
-                    <span
-                      className={`grid rounded-full ${
-                        isLandscape ? 'h-[46px] w-[46px]' : 'h-[60px] w-[60px]'
-                      } place-items-center ${
-                        isSelected
-                          ? 'bg-brand-yellow shadow-[0_6px_20px_rgba(255,193,7,0.35)]'
-                          : 'bg-surface'
-                      }`}
-                    >
-                      <span
-                        className={
-                          isSelected ? 'text-ink-black' : 'text-text-secondary'
-                        }
-                      >
-                        <CategoryIcon category={category.key} />
-                      </span>
-                    </span>
-                    <span
-                      className={`whitespace-nowrap ${
-                        isLandscape ? 'mt-1 text-[10px]' : 'mt-2 text-xs'
-                      } ${
-                        isSelected
-                          ? 'font-black text-ink-black'
-                          : 'font-semibold text-text-secondary'
-                      }`}
-                    >
+              <label className="min-w-0 flex-1">
+                <span className="sr-only">Catégorie de restaurant</span>
+                <select
+                  value={selectedCategory ?? ''}
+                  onChange={(event) => selectCategory(event.target.value)}
+                  aria-label="Filtrer les restaurants par catégorie"
+                  className={`w-full appearance-none rounded-2xl border border-surface bg-white px-4 py-3 text-sm font-bold text-ink-black outline-none focus-visible:border-brand-yellow focus-visible:ring-2 focus-visible:ring-brand-yellow ${
+                    isLandscape ? 'min-h-11' : 'min-h-12'
+                  }`}
+                >
+                  {categories.map((category) => (
+                    <option key={category.key || 'all'} value={category.key}>
                       {category.label}
-                    </span>
-                  </button>
-                );
-              })}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               <div
                 className={`flex w-[150px] shrink-0 items-center gap-2 rounded-[18px] bg-ink-black px-3 ${
@@ -547,8 +465,11 @@ export default function HomePage() {
             </button>
           </div>
         ) : restaurants.length === 0 ? (
-          <div className="flex min-h-[35vh] items-center justify-center px-6 text-center text-sm text-text-primary">
-            Aucun restaurant trouvé.
+          <div className="flex min-h-[35vh] flex-col items-center justify-center px-6 text-center">
+            <p className="text-sm text-text-primary">Aucun restaurant trouvé.</p>
+            <p className="mt-2 text-[13px] font-semibold text-text-tertiary">
+              0 résultats
+            </p>
           </div>
         ) : (
           <>

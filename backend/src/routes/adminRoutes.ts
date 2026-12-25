@@ -19,6 +19,7 @@ import {
   payCourierPendingEarnings,
   resetCourierPendingEarnings,
   getDebugCouriers,
+  updateUserSize,
 } from '../controllers/adminController';
 import {
   createPromoCode,
@@ -69,6 +70,7 @@ router.get('/users', listUsers);
 router.patch('/users/:id/reset-password', resetAdminUserPassword);
 router.delete('/users/:id', deleteUser);
 router.patch('/users/:id/role', updateUserRole);
+router.patch('/users/:id/size', updateUserSize);
 router.get('/merchants', listAdminMerchants);
 router.post('/merchants', createAdminMerchant);
 router.get('/couriers', listAdminCouriers);

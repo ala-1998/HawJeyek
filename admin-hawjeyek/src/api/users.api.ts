@@ -79,3 +79,14 @@ export async function resetUserPassword(
     { newPassword },
   );
 }
+
+export async function updateUserSize(
+  userId: string,
+  size: 'S' | 'M' | 'L' | 'XL' | 'XXL',
+): Promise<User> {
+  const { data } = await apiClient.patch<{ success: boolean; data: User }>(
+    `/admin/users/${encodeURIComponent(userId)}/size`,
+    { size },
+  );
+  return data.data;
+}

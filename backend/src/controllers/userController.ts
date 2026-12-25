@@ -38,13 +38,24 @@ export async function updateMyProfile(
 
   const body =
     typeof req.body === 'object' && req.body !== null
-      ? (req.body as { name?: unknown; email?: unknown; phone?: unknown })
+      ? (req.body as {
+          name?: unknown;
+          email?: unknown;
+          phone?: unknown;
+          size?: unknown;
+        })
       : {};
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const email =
     typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const phone =
     typeof body.phone === 'string' ? body.phone.replace(/\s/g, '') : '';
+  const size =
+    typeof body.size === 'string' ? body.size : undefined;
+  if (size && !['S', 'M', 'L', 'XL', 'XXL'].includes(size)) {
+    res.status(400).json({ success: false, message: 'Taille invalide.' });
+    return;
+  }
 
   if (name.length < 2 || name.length > 100) {
     res.status(400).json({ success: false, message: 'Le nom est invalide.' });
@@ -85,7 +96,43 @@ export async function updateMyProfile(
 
     const user = await User.findByIdAndUpdate(
       auth.id,
-      { name, email, phone },
+      { name, email, phone, ...(size ? { size } : {}) },
+      { new: true, runValidators: true },
+    ).select('-password');
+    if (!user) {
+      res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
+      return;
+    }
+    res.json({ success: true, user });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+}
+
+export async function updateMySize(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const auth = (req as AuthedRequest).user;
+  if (!auth) {
+    res.status(401).json({ success: false, message: 'Non authentifié.' });
+    return;
+  }
+
+  const size =
+    typeof req.body === 'object' && req.body !== null
+      ? (req.body as { size?: unknown }).size
+      : undefined;
+  if (typeof size !== 'string' || !['S', 'M', 'L', 'XL', 'XXL'].includes(size)) {
+    res.status(400).json({ success: false, message: 'Taille invalide.' });
+    return;
+  }
+
+  try {
+    const user = await User.findByIdAndUpdate(
+      auth.id,
+      { size },
       { new: true, runValidators: true },
     ).select('-password');
     if (!user) {

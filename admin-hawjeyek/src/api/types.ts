@@ -5,6 +5,7 @@ export interface User {
   phone: string;
   avatar?: string;
   role: 'client' | 'courier' | 'merchant' | 'admin';
+  size?: 'S' | 'M' | 'L' | 'XL' | 'XXL';
   ratingAvg?: number;
   ratingCount?: number;
   isAvailable?: boolean;

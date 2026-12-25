@@ -8,6 +8,7 @@ export interface AuthUser {
   phone?: string | null;
   role: string;
   avatar?: string;
+  size?: 'S' | 'M' | 'L' | 'XL' | 'XXL';
 }
 
 interface AuthState {

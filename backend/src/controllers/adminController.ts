@@ -390,6 +390,47 @@ export const updateUserRole = async (
   }
 };
 
+// ---------- PATCH /api/admin/users/:id/size ----------
+
+export const updateUserSize = async (
+  req: Request<{ id: string }>,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (!isAdmin(req)) {
+      res.status(403).json({ success: false, message: 'Accès réservé.' });
+      return;
+    }
+
+    const { id } = req.params;
+    const { size } = req.body as { size?: string };
+    if (!Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'ID invalide.' });
+      return;
+    }
+    if (!size || !['S', 'M', 'L', 'XL', 'XXL'].includes(size)) {
+      res.status(400).json({ success: false, message: 'Taille invalide.' });
+      return;
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      id,
+      { size },
+      { new: true, runValidators: true },
+    ).select('-password');
+
+    if (!updated) {
+      res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
+      return;
+    }
+
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur serveur';
+    res.status(500).json({ success: false, message });
+  }
+};
+
 // ---------- GET /api/admin/stores ----------
 
 export const listAllStores = async (

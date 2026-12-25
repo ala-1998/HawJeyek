@@ -62,7 +62,7 @@ interface RestaurantMenuResponse {
 }
 
 export async function fetchRestaurants(
-  filters: { category?: string; search?: string } = {},
+  filters: { category?: string | null; search?: string } = {},
 ): Promise<Restaurant[]> {
   const { data } = await apiClient.get<RestaurantsResponse>('/stores', {
     params: {

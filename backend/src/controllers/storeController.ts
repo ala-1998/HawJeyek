@@ -30,7 +30,8 @@ export const getNearbyStores = async (
     };
 
     if (category && category !== 'all') {
-      filter.category = category;
+      const escapedCategory = category.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.category = { $regex: `^${escapedCategory}$`, $options: 'i' };
     }
 
     if (search) {

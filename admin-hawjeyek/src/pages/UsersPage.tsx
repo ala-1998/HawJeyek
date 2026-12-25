@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { fetchUsers, deleteUser, updateUserRole } from '../api/admin.api';
-import { resetUserPassword } from '../api/users.api';
+import { resetUserPassword, updateUserSize } from '../api/users.api';
 import type { User } from '../api/types';
 import { KeyRound, Trash2 } from 'lucide-react';
 import AdminAccounts from '../components/AdminAccounts';
@@ -62,6 +62,21 @@ export default function UsersPage() {
       refresh();
     } catch (actionError: unknown) {
       setError(actionError instanceof Error ? actionError.message : 'Impossible de modifier le rôle.');
+    }
+  }
+
+  async function handleSizeChange(id: string, newSize: string) {
+    if (!['S', 'M', 'L', 'XL', 'XXL'].includes(newSize)) return;
+    try {
+      await updateUserSize(
+        id,
+        newSize as 'S' | 'M' | 'L' | 'XL' | 'XXL',
+      );
+      setNotice('Taille utilisateur mise à jour.');
+      setError('');
+      refresh();
+    } catch (actionError: unknown) {
+      setError(actionError instanceof Error ? actionError.message : 'Impossible de modifier la taille.');
     }
   }
 
@@ -160,6 +175,9 @@ export default function UsersPage() {
                 <th className="text-left px-6 py-3 text-sm font-black text-gray-600">
                   Rôle
                 </th>
+                <th className="text-left px-6 py-3 text-sm font-black text-gray-600">
+                  Taille
+                </th>
                 <th className="text-right px-6 py-3 text-sm font-black text-gray-600">
                   Actions
                 </th>
@@ -190,6 +208,22 @@ export default function UsersPage() {
                       <option value="courier">Livreur</option>
                       <option value="merchant">Commerçant</option>
                       <option value="admin">Admin</option>
+                    </select>
+                  </td>
+                  <td data-label="Taille" className="px-6 py-4">
+                    <select
+                      value={user.size ?? 'M'}
+                      aria-label={`Modifier la taille de ${user.name}`}
+                      onChange={(event) =>
+                        void handleSizeChange(user._id, event.target.value)
+                      }
+                      className="min-h-10 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-bold outline-none focus:border-brand-yellow"
+                    >
+                      {(['S', 'M', 'L', 'XL', 'XXL'] as const).map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
                     </select>
                   </td>
                   <td data-label="Actions" className="px-6 py-4 text-right">

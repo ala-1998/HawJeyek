@@ -338,6 +338,15 @@ export default function ProfilePage() {
               </span>
             </div>
           ))}
+          <div className="flex items-center gap-3 border-b border-surface px-4 py-3.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-text-secondary">
+              <Icon name="box" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-semibold text-text-tertiary">Taille</span>
+              <span className="mt-0.5 block truncate text-sm font-bold">{user?.size ?? 'M'}</span>
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => setEditOpen(true)}
@@ -539,6 +548,9 @@ function EditProfileModal({
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
+  const [size, setSize] = useState<'S' | 'M' | 'L' | 'XL' | 'XXL'>(
+    user?.size ?? 'M',
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -551,6 +563,7 @@ function EditProfileModal({
         name: name.trim(),
         email: email.trim(),
         phone: phone.replace(/\s/g, ''),
+        size,
       });
       updateUser(updatedUser);
       showToast('Profil mis à jour.');
@@ -584,6 +597,20 @@ function EditProfileModal({
           <label className="block text-xs font-black text-text-secondary">
             {t('auth.phone')}
             <input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+216 12 345 678" required className="mt-2 h-12 w-full rounded-xl border border-gray-200 px-4 text-sm font-bold text-ink-black outline-none focus:border-brand-orange" />
+          </label>
+          <label className="block text-xs font-black text-text-secondary">
+            Taille
+            <select
+              value={size}
+              onChange={(event) =>
+                setSize(event.target.value as 'S' | 'M' | 'L' | 'XL' | 'XXL')
+              }
+              className="mt-2 h-12 w-full rounded-xl border border-gray-200 px-4 text-sm font-bold text-ink-black outline-none focus:border-brand-orange"
+            >
+              {(['S', 'M', 'L', 'XL', 'XXL'] as const).map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
           </label>
           {error && <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{error}</p>}
           <div className="flex gap-3 pt-1">
