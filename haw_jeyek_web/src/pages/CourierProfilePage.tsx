@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
@@ -6,11 +6,13 @@ import Avatar from '../components/Avatar';
 import ImageUploader from '../components/ImageUploader';
 import {
   fetchNotificationDiagnosticUser,
+  type NotificationDiagnosticUser,
   updateMyAvatar,
 } from '../api/user.api';
-import { requestNotificationPermissionAndGetToken } from '../utils/notifications';
+import { getFcmTokenAndRegister } from '../utils/notifications';
 import { isIOS, isSafariTab, isStandalone } from '../utils/platformDetect';
 import { showWebNotification } from '../utils/webNotification';
+import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 
 type ProfileIconName = 'person' | 'email' | 'phone' | 'bell' | 'language' | 'help' | 'logout';
 
@@ -129,6 +131,7 @@ export default function CourierProfilePage({
   const updateUser = useAuthStore((state) => state.updateUser);
   const showToast = useToastStore((state) => state.show);
   const navigate = useNavigate();
+  const { enableSound, audioUnlocked } = usePersistentRingtone();
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     typeof Notification !== 'undefined' &&
       Notification.permission === 'granted',
@@ -138,6 +141,29 @@ export default function CourierProfilePage({
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [serviceWorkersActive, setServiceWorkersActive] = useState(false);
   const [fcmTokenRegistered, setFcmTokenRegistered] = useState(false);
+  const [fcmTokenCount, setFcmTokenCount] = useState(0);
+  const [fcmTokenPreview, setFcmTokenPreview] = useState('');
+  const [showIosInstallInstructions, setShowIosInstallInstructions] =
+    useState(false);
+
+  const applyFcmDiagnostics = useCallback(
+    (diagnosticUser: NotificationDiagnosticUser) => {
+      const tokens = [
+        ...new Set(
+          [diagnosticUser.fcmToken, ...(diagnosticUser.fcmTokens ?? [])].filter(
+            (value): value is string => Boolean(value),
+          ),
+        ),
+      ];
+      setFcmTokenRegistered(tokens.length > 0);
+      setFcmTokenCount(tokens.length);
+      const token = tokens[0] ?? '';
+      setFcmTokenPreview(
+        token.length > 18 ? `${token.slice(0, 9)}…${token.slice(-6)}` : token,
+      );
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -148,29 +174,43 @@ export default function CourierProfilePage({
       }
       try {
         const diagnosticUser = await fetchNotificationDiagnosticUser();
-        if (active) {
-          setFcmTokenRegistered(
-            Boolean(diagnosticUser.fcmToken) ||
-              (diagnosticUser.fcmTokens?.length ?? 0) > 0,
-          );
-        }
+        if (active) applyFcmDiagnostics(diagnosticUser);
       } catch {
-        if (active) setFcmTokenRegistered(false);
+        if (active) {
+          setFcmTokenRegistered(false);
+          setFcmTokenCount(0);
+          setFcmTokenPreview('');
+        }
       }
     };
     void loadDiagnostics();
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyFcmDiagnostics]);
 
   async function enableNotifications() {
     if (notificationsBusy) return;
     setNotificationsBusy(true);
     try {
-      const token = await requestNotificationPermissionAndGetToken();
+      if (typeof Notification === 'undefined') {
+        throw new Error('Les notifications Web ne sont pas prises en charge.');
+      }
+      const permissionRequest =
+        Notification.permission === 'granted'
+          ? Promise.resolve(Notification.permission)
+          : Notification.requestPermission();
+      const permission = await permissionRequest;
+      if (permission !== 'granted') {
+        setNotificationsEnabled(false);
+        showToast('Autorisation de notification refusée.', 'error');
+        return;
+      }
+
+      const token = await getFcmTokenAndRegister();
       if (token) {
         setNotificationsEnabled(true);
+        applyFcmDiagnostics(await fetchNotificationDiagnosticUser());
         showToast('Notifications activées.');
       } else {
         setNotificationsEnabled(false);
@@ -224,18 +264,11 @@ export default function CourierProfilePage({
   }
 
   async function testRingtone() {
-    try {
-      const audio = new Audio('/sounds/new-order.mp3');
-      await audio.play();
-      showToast('Sonnerie testée.');
-    } catch (error) {
-      showToast(
-        error instanceof Error
-          ? error.message
-          : 'La sonnerie n’a pas pu être jouée.',
-        'error',
-      );
-    }
+    const enabled = await enableSound();
+    showToast(
+      enabled ? 'Sonnerie testée.' : 'Le son n’a pas pu être activé.',
+      enabled ? 'success' : 'error',
+    );
   }
 
   async function testNotification() {
@@ -340,7 +373,7 @@ export default function CourierProfilePage({
             ['Service Worker actif', serviceWorkersActive],
             [
               'Son autorisé',
-              localStorage.getItem('hawjeyek_ringtone_enabled') === 'true',
+              audioUnlocked,
             ],
             ['FCM token enregistré', fcmTokenRegistered],
           ].map(([label, enabled]) => (
@@ -354,10 +387,51 @@ export default function CourierProfilePage({
               </span>
             </div>
           ))}
+          <div className="border-b border-surface px-4 py-3">
+            <p className="text-sm font-bold">
+              Tokens FCM côté serveur : {fcmTokenCount}
+            </p>
+            <p className="mt-1 break-all text-xs font-semibold text-text-secondary">
+              Token : {fcmTokenPreview || 'Aucun'}
+            </p>
+          </div>
           {isSafariTab() && (
             <p className="mx-4 my-3 rounded-xl border border-brand-orange/30 bg-brand-yellow/10 p-3 text-xs font-bold text-brand-dark">
-              Installez la PWA pour recevoir les notifications sur iPhone.
+              Ouvrez HawJeyek depuis l’icône sur votre écran d’accueil (pas
+              depuis Safari). Pour installer : Partager → Sur l’écran d’accueil.
             </p>
+          )}
+          {isIOS() && !isStandalone() && (
+            <p className="mx-4 my-3 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs font-black text-danger">
+              Notifications indisponibles dans Safari. Installez la PWA.
+            </p>
+          )}
+          {(!isIOS() || isStandalone()) && (
+            <button
+              type="button"
+              onClick={() => void enableNotifications()}
+              disabled={notificationsBusy}
+              className="mx-4 my-3 min-h-11 rounded-xl border border-brand-dark/20 px-4 text-xs font-black disabled:opacity-60"
+            >
+              {notificationsBusy
+                ? 'Réenregistrement...'
+                : !notificationsEnabled
+                  ? 'Autoriser les notifications'
+                  : fcmTokenRegistered
+                    ? 'Réenregistrer les notifications'
+                    : 'Enregistrer les notifications'}
+            </button>
+          )}
+          {isIOS() && !isStandalone() && (
+            <button
+              type="button"
+              onClick={() =>
+                setShowIosInstallInstructions((visible) => !visible)
+              }
+              className="mx-4 my-2 min-h-11 rounded-xl border border-brand-dark/20 px-4 text-xs font-black"
+            >
+              Installer sur l’écran d’accueil
+            </button>
           )}
           <div className="flex gap-2 p-4">
             <button
@@ -375,9 +449,16 @@ export default function CourierProfilePage({
               Tester la notification
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => void enableSound()}
+            className="mx-4 mb-4 min-h-11 rounded-[12px] border border-brand-yellow bg-brand-yellow/10 text-xs font-black"
+          >
+            Activer le son
+          </button>
         </ProfileSection>
 
-        {isIOS() && (
+        {isIOS() && showIosInstallInstructions && (
           <ProfileSection title="Comment recevoir les notifications sur iPhone">
             {[
               'Ouvrir Safari (pas Chrome)',

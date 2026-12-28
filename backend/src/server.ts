@@ -5,7 +5,9 @@ import 'dotenv/config';
 import http from 'http';
 
 import cors from 'cors';
+import compression from 'compression';
 import express from 'express';
+import helmet from 'helmet';
 import type { Server } from 'socket.io';
 
 import { assertOriginsConfiguration, isAllowedOrigin } from './config/origins';
@@ -32,6 +34,7 @@ import uploadRoutes from './routes/uploadRoutes';
 import chatRoutes from './routes/chatRoutes';
 import promotionRoutes from './routes/promotionRoutes';
 import adminPromotionRoutes from './routes/adminPromotionRoutes';
+import { apiLimiter, authLimiter } from './middlewares/rateLimiter';
 
 import { assertJwtConfiguration } from './utils/jwt';
 
@@ -50,6 +53,7 @@ const MONGO_URI =
   process.env.MONGO_URI ?? 'mongodb://localhost:27017/haw_jeyek';
 // ---------- Express ----------
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(
   cors({
@@ -58,12 +62,15 @@ app.use(
   }),
 );
 app.use(express.json());
+app.use(compression());
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use('/api', apiLimiter);
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'haw-jeyek' });
 });
 
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/stores', storeRoutes);
 app.use('/api/merchant', merchantRoutes);
 

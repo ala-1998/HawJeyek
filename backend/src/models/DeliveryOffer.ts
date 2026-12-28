@@ -39,6 +39,8 @@ const DeliveryOfferSchema = new Schema<IDeliveryOffer>(
 );
 
 DeliveryOfferSchema.index({ deliveryId: 1, courierId: 1 }, { unique: true });
+DeliveryOfferSchema.index({ deliveryId: 1, status: 1 });
+DeliveryOfferSchema.index({ courierId: 1, status: 1 });
 
 export const DeliveryOffer = model<IDeliveryOffer>(
   'DeliveryOffer',

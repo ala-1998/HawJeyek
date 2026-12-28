@@ -192,7 +192,7 @@ const OrderSchema = new Schema<IOrder>(
 OrderSchema.index({ customerId: 1, createdAt: -1 });
 OrderSchema.index({ storeId: 1, status: 1 });
 OrderSchema.index({ courierId: 1, status: 1 });
-OrderSchema.index({ status: 1, createdAt: 1 });
+OrderSchema.index({ status: 1, createdAt: -1 });
 OrderSchema.index({ storeId: 1, status: 1, isStoreSettled: 1 });
 OrderSchema.index({ courierId: 1, status: 1, isCourierSettled: 1 });
 

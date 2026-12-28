@@ -1,11 +1,8 @@
-import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import AppHeader from './AppHeader';
 import BottomNavBar from './BottomNavBar';
 import { useAuthStore } from '../store/auth.store';
-import { requestNotificationPermissionAndGetToken } from '../utils/notifications';
 import IosPwaBanner from './IosPwaBanner';
-import { isIOS, isStandalone } from '../utils/platformDetect';
 
 export default function AuthenticatedLayout() {
   const token = useAuthStore((state) => state.token);
@@ -29,15 +26,6 @@ export default function AuthenticatedLayout() {
     isOrderTracking;
   const showBottomNavigation =
     canUseBottomNavigation && !hidesBottomNavigation;
-
-  useEffect(() => {
-    if (!token || !user?.phone?.trim()) return;
-    if (isIOS() && !isStandalone()) return;
-
-    requestNotificationPermissionAndGetToken().catch((error: unknown) => {
-      console.error("Impossible d'enregistrer les notifications push.", error);
-    });
-  }, [token, user?.phone]);
 
   if (token && user && !user.phone?.trim()) {
     return <Navigate to="/complete-profile" replace />;

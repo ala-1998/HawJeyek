@@ -4,6 +4,33 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /node_modules[\\/](react|react-dom|react-router-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'firebase-vendor',
+              test: /node_modules[\\/](firebase|@firebase)[\\/]/,
+              priority: 20,
+              maxSize: 220 * 1024,
+            },
+            {
+              name: 'map-vendor',
+              test: /node_modules[\\/](leaflet|react-leaflet)[\\/]/,
+              priority: 20,
+              maxSize: 220 * 1024,
+            },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -48,5 +75,23 @@ export default defineConfig({
         ],
       },
     }),
+    {
+      name: 'deduplicate-pwa-manifest-link',
+      enforce: 'post',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          let foundManifestLink = false
+          return html.replace(
+            /<link rel="manifest" href="\/manifest\.webmanifest"\s*\/?>/g,
+            (link) => {
+              if (foundManifestLink) return ''
+              foundManifestLink = true
+              return link
+            },
+          )
+        },
+      },
+    },
   ],
 })

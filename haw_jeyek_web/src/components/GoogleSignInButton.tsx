@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { googleLogin } from '../api/auth.api';
 import { useAuthStore } from '../store/auth.store';
-import { signInWithGoogle } from '../utils/googleAuth';
+import {
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+} from '../utils/googleAuth';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
 
 function getErrorMessage(error: unknown): string {
@@ -70,11 +73,33 @@ export default function GoogleSignInButton() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  async function handleGoogleSignIn() {
+  function handleGoogleSignIn() {
+    const popupResult = signInWithGoogle();
     setError('');
     setLoading(true);
+    void completeGoogleSignIn(popupResult);
+  }
+
+  async function completeGoogleSignIn(
+    popupResult: ReturnType<typeof signInWithGoogle>,
+  ) {
     try {
-      const { idToken } = await signInWithGoogle();
+      let idToken: string;
+      try {
+        ({ idToken } = await popupResult);
+      } catch (signInError: unknown) {
+        if (
+          typeof signInError === 'object' &&
+          signInError !== null &&
+          'code' in signInError &&
+          signInError.code === 'auth/popup-blocked'
+        ) {
+          await signInWithGoogleRedirect();
+          return;
+        }
+        throw signInError;
+      }
+
       const { token, user } = await googleLogin(idToken);
       useAuthStore.getState().login(token, user);
       navigate(

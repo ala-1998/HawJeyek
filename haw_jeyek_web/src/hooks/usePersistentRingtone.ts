@@ -36,6 +36,11 @@ export function usePersistentRingtone() {
       ? localStorage.getItem('hawjeyek_ringtone_enabled') === 'true'
       : false,
   );
+  const [audioUnlocked, setAudioUnlocked] = useState(
+    typeof window !== 'undefined'
+      ? localStorage.getItem('hawjeyek_audio_unlocked') === 'true'
+      : false,
+  );
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [newOrderBanner, setNewOrderBanner] =
     useState<InAppOrderBanner | null>(null);
@@ -52,29 +57,27 @@ export function usePersistentRingtone() {
 
   const enableSound = useCallback(async (): Promise<boolean> => {
     try {
-      if (
-        typeof Notification !== 'undefined' &&
-        Notification.permission === 'default'
-      ) {
-        await Notification.requestPermission();
-      }
-
       const audio = getAudio('/sounds/new-order.mp3');
       audio.currentTime = 0;
-      await audio.play();
+      const playback = audio.play();
+      await playback;
       audio.pause();
       audio.currentTime = 0;
 
       localStorage.setItem('hawjeyek_ringtone_enabled', 'true');
+      localStorage.setItem('hawjeyek_audio_unlocked', 'true');
       if (mountedRef.current) {
         setSoundEnabled(true);
+        setAudioUnlocked(true);
         setSoundBlocked(false);
       }
       return true;
     } catch {
       localStorage.setItem('hawjeyek_ringtone_enabled', 'false');
+      localStorage.setItem('hawjeyek_audio_unlocked', 'false');
       if (mountedRef.current) {
         setSoundEnabled(false);
+        setAudioUnlocked(false);
         setSoundBlocked(true);
       }
       return false;
@@ -173,6 +176,7 @@ export function usePersistentRingtone() {
     isPlaying,
     soundEnabled,
     soundBlocked,
+    audioUnlocked,
     newOrderBanner,
   };
 }

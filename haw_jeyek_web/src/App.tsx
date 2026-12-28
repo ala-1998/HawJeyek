@@ -1,36 +1,66 @@
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import CheckoutPage from './pages/CheckoutPage';
-import CompleteProfilePage from './pages/CompleteProfilePage';
-import CourierDashboard from './pages/CourierDashboard';
-import CourierActiveDeliveryPage from './pages/CourierActiveDeliveryPage';
-import CourierHistoryPage from './pages/CourierHistoryPage';
-import CourierOnDemandActivePage from './pages/CourierOnDemandActivePage';
-import CourierProfilePage from './pages/CourierProfilePage';
-import CourierRequestsPage from './pages/CourierRequestsPage';
-import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import MerchantDashboard from './pages/MerchantDashboard';
-import MerchantMenuPage from './pages/MerchantMenuPage';
-import MerchantProfilePage from './pages/MerchantProfilePage';
-import MerchantStatsPage from './pages/MerchantStatsPage';
-import OrderTrackingPage from './pages/OrderTrackingPage';
-import OnDemandPage from './pages/OnDemandPage';
-import OnDemandDetailPage from './pages/OnDemandDetailPage';
-import OrdersPage from './pages/OrdersPage';
-import ProfilePage from './pages/ProfilePage';
-import RestaurantDetailPage from './pages/RestaurantDetailPage';
-import ShopsPage from './pages/ShopsPage';
 import AuthenticatedLayout from './components/AuthenticatedLayout';
 import InstallPWA from './components/InstallPWA';
 import RoleRoute from './components/RoleRoute';
 import ToastViewport from './components/ToastViewport';
 import { useAuthStore } from './store/auth.store';
 import { getDefaultPathForRole } from './utils/roleNavigation';
-import { useEffect } from 'react';
 import { connectSocket, disconnectSocket } from './api/socket';
 import { useDirection } from './i18n/useDirection';
-import NotificationsDebugPage from './pages/NotificationsDebugPage';
+import { getRedirectResult } from 'firebase/auth';
+import { googleLogin, facebookAuth } from './api/auth.api';
+import { useToastStore } from './store/toast.store';
+import {
+  getFirebaseAuth,
+  isFirebaseAuthConfigured,
+} from './utils/firebase';
+import { isIOS, isStandalone } from './utils/platformDetect';
+import { synchronizeFcmTokenWithBackend } from './utils/notifications';
+
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
+const CompleteProfilePage = lazy(() => import('./pages/CompleteProfilePage'));
+const CourierDashboard = lazy(() => import('./pages/CourierDashboard'));
+const CourierActiveDeliveryPage = lazy(
+  () => import('./pages/CourierActiveDeliveryPage'),
+);
+const CourierHistoryPage = lazy(() => import('./pages/CourierHistoryPage'));
+const CourierOnDemandActivePage = lazy(
+  () => import('./pages/CourierOnDemandActivePage'),
+);
+const CourierProfilePage = lazy(() => import('./pages/CourierProfilePage'));
+const CourierRequestsPage = lazy(() => import('./pages/CourierRequestsPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const MerchantDashboard = lazy(() => import('./pages/MerchantDashboard'));
+const MerchantMenuPage = lazy(() => import('./pages/MerchantMenuPage'));
+const MerchantProfilePage = lazy(() => import('./pages/MerchantProfilePage'));
+const MerchantStatsPage = lazy(() => import('./pages/MerchantStatsPage'));
+const OrderTrackingPage = lazy(() => import('./pages/OrderTrackingPage'));
+const OnDemandPage = lazy(() => import('./pages/OnDemandPage'));
+const OnDemandDetailPage = lazy(() => import('./pages/OnDemandDetailPage'));
+const OrdersPage = lazy(() => import('./pages/OrdersPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const RestaurantDetailPage = lazy(
+  () => import('./pages/RestaurantDetailPage'),
+);
+const ShopsPage = lazy(() => import('./pages/ShopsPage'));
+const NotificationsDebugPage = lazy(
+  () => import('./pages/NotificationsDebugPage'),
+);
+
+function LoadingFallback() {
+  return (
+    <div
+      className="grid min-h-screen place-items-center"
+      role="status"
+      aria-label="Chargement"
+    >
+      <span className="h-9 w-9 animate-spin rounded-full border-4 border-brand-yellow/30 border-t-brand-dark" />
+    </div>
+  );
+}
 
 export default function App() {
   useDirection();
@@ -39,6 +69,79 @@ export default function App() {
   const token = useAuthStore((state) => state.token);
   const defaultPath = getDefaultPathForRole(user?.role);
   const phoneRequired = Boolean(isAuthenticated && user && !user.phone?.trim());
+
+  useEffect(() => {
+    if (!isFirebaseAuthConfigured) return;
+
+    void getRedirectResult(getFirebaseAuth())
+      .then(async (result) => {
+        if (!result) return;
+
+        const idToken = await result.user.getIdToken();
+        const response =
+          result.providerId === 'google.com'
+            ? await googleLogin(idToken)
+            : result.providerId === 'facebook.com'
+              ? await facebookAuth(idToken)
+              : null;
+
+        if (!response) {
+          throw new Error('Le fournisseur de connexion redirigée est inconnu.');
+        }
+
+        useAuthStore.getState().login(response.token, response.user);
+      })
+      .catch((error: unknown) => {
+        console.error('Échec de la connexion après redirection Firebase.', error);
+        useToastStore
+          .getState()
+          .show(
+            error instanceof Error
+              ? error.message
+              : 'La connexion après redirection a échoué.',
+            'error',
+          );
+      });
+  }, []);
+
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      typeof Notification === 'undefined' ||
+      (isIOS() && !isStandalone())
+    ) {
+      return;
+    }
+
+    const synchronize = () => {
+      if (
+        document.visibilityState !== 'visible' ||
+        Notification.permission !== 'granted'
+      ) {
+        return;
+      }
+      void synchronizeFcmTokenWithBackend().catch((error: unknown) => {
+        console.error('Impossible de synchroniser le jeton FCM.', error);
+        useToastStore
+          .getState()
+          .show(
+            error instanceof Error
+              ? error.message
+              : 'Impossible de synchroniser les notifications.',
+            'error',
+          );
+      });
+    };
+
+    synchronize();
+    window.addEventListener('focus', synchronize);
+    document.addEventListener('visibilitychange', synchronize);
+
+    return () => {
+      window.removeEventListener('focus', synchronize);
+      document.removeEventListener('visibilitychange', synchronize);
+    };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!token) {
@@ -60,46 +163,47 @@ export default function App() {
     <>
       <ToastViewport />
       <InstallPWA />
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <Navigate
-              to={
-                phoneRequired
-                  ? '/complete-profile'
-                  : isAuthenticated && user
-                    ? defaultPath
-                    : '/login'
-              }
-              replace
-            />
-          }
-        />
-        <Route
-          path="/login"
-          element={
-            isAuthenticated && user && phoneRequired ? (
-              <Navigate to="/complete-profile" replace />
-            ) : isAuthenticated && user && defaultPath !== '/login' ? (
-              <Navigate to={defaultPath} replace />
-            ) : (
-              <LoginPage />
-            )
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            isAuthenticated && user && phoneRequired ? (
-              <Navigate to="/complete-profile" replace />
-            ) : isAuthenticated && user && defaultPath !== '/login' ? (
-              <Navigate to={defaultPath} replace />
-            ) : (
-              <RegisterPage />
-            )
-          }
-        />
+      <Suspense fallback={<LoadingFallback />}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <Navigate
+                to={
+                  phoneRequired
+                    ? '/complete-profile'
+                    : isAuthenticated && user
+                      ? defaultPath
+                      : '/login'
+                }
+                replace
+              />
+            }
+          />
+          <Route
+            path="/login"
+            element={
+              isAuthenticated && user && phoneRequired ? (
+                <Navigate to="/complete-profile" replace />
+              ) : isAuthenticated && user && defaultPath !== '/login' ? (
+                <Navigate to={defaultPath} replace />
+              ) : (
+                <LoginPage />
+              )
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              isAuthenticated && user && phoneRequired ? (
+                <Navigate to="/complete-profile" replace />
+              ) : isAuthenticated && user && defaultPath !== '/login' ? (
+                <Navigate to={defaultPath} replace />
+              ) : (
+                <RegisterPage />
+              )
+            }
+          />
         <Route
           path="/complete-profile"
           element={
@@ -268,8 +372,9 @@ export default function App() {
             element={<NotificationsDebugPage />}
           />
         </Route>
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
     </>
   );
 }

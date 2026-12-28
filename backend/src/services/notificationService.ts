@@ -7,7 +7,6 @@ interface NotificationPayload {
   title: string;
   body: string;
   data?: Record<string, string>;
-  sound?: 'default';
 }
 
 // ---------- Envoi à UN user ----------
@@ -36,25 +35,20 @@ export async function sendToUser(
       try {
         await getMessaging().send({
           token,
-          notification: {
+          data: {
             title: payload.title,
             body: payload.body,
+            orderId:
+              payload.data?.orderId ?? payload.data?.deliveryId ?? '',
+            type: payload.data?.type ?? 'general',
           },
-          data: payload.data ?? {},
           android: {
             priority: 'high',
-            notification: {
-              channelId: 'hawjeyek_default',
-              sound: payload.sound ?? 'default',
-              priority: 'high',
-            },
           },
-          apns: {
-            payload: {
-              aps: {
-                sound: payload.sound ?? 'default',
-                badge: 1,
-              },
+          webpush: {
+            headers: {
+              Urgency: 'high',
+              TTL: '2419200',
             },
           },
         });
@@ -65,7 +59,9 @@ export async function sendToUser(
             : undefined;
         if (
           code === 'messaging/registration-token-not-registered' ||
-          code === 'messaging/invalid-registration-token'
+          code === 'messaging/invalid-registration-token' ||
+          code === 'messaging/invalid-argument' ||
+          code === 'invalid-argument'
         ) {
           invalidTokens.push(token);
           return;

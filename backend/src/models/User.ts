@@ -102,6 +102,14 @@ userSchema.index({ location: '2dsphere' });
 
 // Index composite pour le dispatch rapide (role=courier ET isAvailable=true)
 userSchema.index({ role: 1, isAvailable: 1 });
+userSchema.index(
+  { phone: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { phone: { $type: 'string', $gt: '' } },
+  },
+);
+userSchema.index({ fcmTokens: 1 });
 
 userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password') || !this.password) {

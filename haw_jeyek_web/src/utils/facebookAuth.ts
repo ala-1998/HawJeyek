@@ -1,10 +1,16 @@
-import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   FacebookAuthProvider,
-  getAuth,
   signInWithPopup,
+  signInWithRedirect,
 } from 'firebase/auth';
-import { firebaseConfig } from './firebase';
+import { getFirebaseAuth } from './firebase';
+
+function createFacebookProvider(): FacebookAuthProvider {
+  const provider = new FacebookAuthProvider();
+  provider.addScope('email');
+  provider.addScope('public_profile');
+  return provider;
+}
 
 export async function signInWithFacebook(): Promise<{
   idToken: string;
@@ -14,23 +20,10 @@ export async function signInWithFacebook(): Promise<{
     photoURL: string | null;
   };
 }> {
-  const authConfig = [
-    firebaseConfig.apiKey,
-    firebaseConfig.authDomain,
-    firebaseConfig.projectId,
-    firebaseConfig.appId,
-  ];
-  if (!authConfig.every((value) => typeof value === 'string' && value.trim())) {
-    throw new Error('La configuration Firebase Authentication est incomplète.');
-  }
-
-  const app =
-    getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-  const provider = new FacebookAuthProvider();
-  provider.addScope('email');
-  provider.addScope('public_profile');
-
-  const credential = await signInWithPopup(getAuth(app), provider);
+  const credential = await signInWithPopup(
+    getFirebaseAuth(),
+    createFacebookProvider(),
+  );
   return {
     idToken: await credential.user.getIdToken(),
     profile: {
@@ -39,4 +32,8 @@ export async function signInWithFacebook(): Promise<{
       photoURL: credential.user.photoURL,
     },
   };
+}
+
+export function signInWithFacebookRedirect(): Promise<void> {
+  return signInWithRedirect(getFirebaseAuth(), createFacebookProvider());
 }

@@ -130,7 +130,7 @@ const OnDemandDeliverySchema = new Schema<IOnDemandDelivery>(
 
 OnDemandDeliverySchema.index({ customerId: 1, createdAt: -1 });
 OnDemandDeliverySchema.index({ courierId: 1, status: 1, createdAt: -1 });
-OnDemandDeliverySchema.index({ status: 1, createdAt: 1 });
+OnDemandDeliverySchema.index({ status: 1, createdAt: -1 });
 
 export const OnDemandDelivery = model<IOnDemandDelivery>(
   'OnDemandDelivery',

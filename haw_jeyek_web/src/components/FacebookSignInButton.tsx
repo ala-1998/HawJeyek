@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { facebookAuth } from '../api/auth.api';
 import { useAuthStore } from '../store/auth.store';
-import { signInWithFacebook } from '../utils/facebookAuth';
+import {
+  signInWithFacebook,
+  signInWithFacebookRedirect,
+} from '../utils/facebookAuth';
 import { getDefaultPathForRole } from '../utils/roleNavigation';
 
 function getErrorMessage(error: unknown): string {
@@ -53,11 +56,33 @@ export default function FacebookSignInButton() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  async function handleFacebookSignIn() {
+  function handleFacebookSignIn() {
+    const popupResult = signInWithFacebook();
     setError('');
     setLoading(true);
+    void completeFacebookSignIn(popupResult);
+  }
+
+  async function completeFacebookSignIn(
+    popupResult: ReturnType<typeof signInWithFacebook>,
+  ) {
     try {
-      const { idToken } = await signInWithFacebook();
+      let idToken: string;
+      try {
+        ({ idToken } = await popupResult);
+      } catch (signInError: unknown) {
+        if (
+          typeof signInError === 'object' &&
+          signInError !== null &&
+          'code' in signInError &&
+          signInError.code === 'auth/popup-blocked'
+        ) {
+          await signInWithFacebookRedirect();
+          return;
+        }
+        throw signInError;
+      }
+
       const { token, user } = await facebookAuth(idToken);
       useAuthStore.getState().login(token, user);
       navigate(
