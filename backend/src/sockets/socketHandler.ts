@@ -5,6 +5,7 @@ import { Order, OrderStatus } from '../models/Order';
 import { User } from '../models/User';
 import { isAllowedOrigin } from '../config/origins';
 import { verifyAuthToken } from '../utils/jwt';
+import { logger } from '../utils/logger';
 import {
   getActiveChatParticipant,
   getChatRoom,
@@ -97,7 +98,10 @@ export function initSocketServer(httpServer: HttpServer): Server {
     userSockets.get(user.id)!.add(socket.id);
     if (user.role === 'courier') socket.join('couriers');
 
-    console.log(`🔌 [Socket] ${user.role}:${user.id} connected (${socket.id})`);
+    logger.info(
+      { role: user.role, userId: user.id, socketId: socket.id },
+      'Socket connected',
+    );
 
     // ---------- Join order room ----------
     socket.on(
@@ -336,7 +340,10 @@ export function initSocketServer(httpServer: HttpServer): Server {
         set.delete(socket.id);
         if (set.size === 0) userSockets.delete(user.id);
       }
-      console.log(`🔌 [Socket] ${user.role}:${user.id} disconnected`);
+      logger.info(
+        { role: user.role, userId: user.id, socketId: socket.id },
+        'Socket disconnected',
+      );
     });
   });
 
@@ -393,8 +400,9 @@ export function emitOrderAssignedToDriver(
   const now = Date.now();
   const dispatchedAt = merchantOrderNotifications.get(payload.orderId);
   if (dispatchedAt !== undefined && dispatchedAt > now) {
-    console.log(
-      `⏭️ Order ${payload.orderId} déjà envoyée au merchant ${merchantId} (skip re-dispatch)`,
+    logger.info(
+      { orderId: payload.orderId, merchantId },
+      'Skipping duplicate merchant order notification',
     );
     return;
   }

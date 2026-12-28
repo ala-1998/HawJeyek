@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { User } from '../models/User';
 import { Order, OrderStatus } from '../models/Order';
 import { sendToUser } from './notificationService';
+import { logger } from '../utils/logger';
 
 const OFFER_TTL_MS = 30_000;
 
@@ -163,8 +164,9 @@ export async function broadcastOrderToNearbyCouriers(
     role: 'courier',
     isAvailable: true,
   });
-  console.log(
-    `   📋 ${couriers.length} courier(s) disponible(s) en base (${onlineCouriers} en ligne) pour la course ${orderId}`,
+  logger.info(
+    { orderId, availableCourierCount: couriers.length, onlineCourierCount: onlineCouriers },
+    'Courier dispatch candidates evaluated',
   );
 
   const selected = couriers[0];
@@ -197,21 +199,23 @@ export async function broadcastOrderToNearbyCouriers(
       };
     });
 
-    console.log(
-      `   ⚠️ Aucun livreur disponible pour la course ${orderId}`,
+    logger.warn(
       {
+        orderId,
         totalCouriers,
         onlineCouriers,
         withSlotFree: slotFreeCount,
         courierDiagnostics,
       },
+      'No courier is available for order dispatch',
     );
     return { notified: 0 };
   }
 
   if (dispatchedByCourier.get(orderId)?.has(selected._id.toString())) {
-    console.log(
-      `⏭️ Order ${orderId} déjà envoyée à courier ${selected._id.toString()} (skip re-dispatch)`,
+    logger.info(
+      { orderId, courierId: selected._id.toString() },
+      'Skipping duplicate courier dispatch',
     );
     return { notified: 0 };
   }
@@ -296,15 +300,22 @@ export async function broadcastOrderToNearbyCouriers(
         });
         pushNotified++;
       } catch (e) {
-        console.error('❌ [Dispatch] FCM send error:', e);
+        logger.error(
+          { err: e, orderId, courierId: courier._id.toString() },
+          'Courier dispatch FCM send failed',
+        );
       }
     } else {
-      console.log(`   ⚠️ Courier ${courier._id} : pas de fcmToken`);
+      logger.warn(
+        { orderId, courierId: courier._id.toString() },
+        'Courier has no FCM token',
+      );
     }
   }
 
-  console.log(
-    `   ✅ Socket: ${socketNotified} • Push FCM: ${pushNotified}`,
+  logger.info(
+    { orderId, socketNotified, pushNotified },
+    'Courier dispatch notifications sent',
   );
 
   return { notified: socketNotified };

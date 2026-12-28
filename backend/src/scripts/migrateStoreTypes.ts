@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 
 import { connectDb } from '../config/db';
 import { Store } from '../models/Store';
+import { logger } from '../utils/logger';
 
 const MONGO_URI =
   process.env.MONGO_URI ?? 'mongodb://localhost:27017/haw_jeyek';
@@ -16,11 +17,14 @@ async function migrate(): Promise<void> {
       { $set: { type: 'restaurant' } },
     );
 
-    console.log(`✅ ${result.modifiedCount} stores migrés (type: restaurant).`);
+    logger.info(
+      { modifiedCount: result.modifiedCount },
+      'Store type migration completed',
+    );
     await mongoose.disconnect();
     process.exit(0);
   } catch (error) {
-    console.error('❌ Erreur:', error);
+    logger.error({ err: error }, 'Store type migration failed');
     await mongoose.disconnect();
     process.exit(1);
   }

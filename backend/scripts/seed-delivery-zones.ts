@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { connectDb } from '../src/config/db';
 import { DeliveryZone } from '../src/models/DeliveryZone';
 import { getPricingConfig } from '../src/services/deliveryPricingService';
+import { logger } from '../src/utils/logger';
 
 const deliveryZones = [
   {
@@ -196,14 +197,18 @@ async function seedDeliveryZones(): Promise<void> {
   }));
   const result = await DeliveryZone.bulkWrite(operations);
 
-  console.log(
-    `Zones de livraison initialisées : ${result.upsertedCount} créées, ${result.modifiedCount} mises à jour.`,
+  logger.info(
+    {
+      createdCount: result.upsertedCount,
+      modifiedCount: result.modifiedCount,
+    },
+    'Delivery zones initialized',
   );
 }
 
 seedDeliveryZones()
   .catch((error: unknown) => {
-    console.error('Échec de l’initialisation des zones de livraison.', error);
+    logger.error({ err: error }, 'Delivery zone initialization failed');
     process.exitCode = 1;
   })
   .finally(async () => {

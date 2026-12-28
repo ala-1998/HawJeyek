@@ -5,6 +5,7 @@ import { Store } from '../models/Store';
 import { MenuItem, type IOptionGroup } from '../models/MenuItem';
 import type { AuthedRequest } from '../types/auth';
 import { normalizeMenuOptions } from '../utils/menuOptions';
+import { logger } from '../utils/logger';
 
 // Configuration des 5 dépôts fixes
 const DEPOT_CONFIG = {
@@ -72,7 +73,7 @@ async function ensureDepot(type: DepotType) {
       isOpen: true,
       ownerId: null,
     });
-    console.log(`✅ Dépôt créé : ${config.name}`);
+    logger.info({ depotName: config.name }, 'Depot created');
   }
 
   return depot;

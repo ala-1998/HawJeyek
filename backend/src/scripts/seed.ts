@@ -10,6 +10,7 @@ import { Store } from '../models/Store';
 import { MenuItem } from '../models/MenuItem';
 import { Order } from '../models/Order';
 import { Review } from '../models/Review';
+import { logger } from '../utils/logger';
 
 const MONGO_URI =
   process.env.MONGO_URI ?? 'mongodb://localhost:27017/haw_jeyek';
@@ -17,7 +18,7 @@ const MONGO_URI =
 async function seed(): Promise<void> {
   try {
     await connectDb(MONGO_URI);
-    console.log('✅ Connecté à MongoDB');
+    logger.info('MongoDB connected for seed');
 
     // ---------- Nettoyage ----------
     await Promise.all([
@@ -27,7 +28,7 @@ async function seed(): Promise<void> {
       Order.deleteMany({}),
       Review.deleteMany({}),
     ]);
-    console.log('🧹 Collections nettoyées');
+    logger.info('Seed collections cleared');
 
     // ---------- 1. UTILISATEURS ----------
     const client = await User.create({
@@ -60,7 +61,7 @@ async function seed(): Promise<void> {
       lastLocationAt: new Date(),
     });
 
-    console.log('👥 3 utilisateurs créés');
+    logger.info({ userCount: 3 }, 'Seed users created');
 
     // ---------- 2. RESTAURANTS ----------
     const store1 = await Store.create({
@@ -99,7 +100,7 @@ async function seed(): Promise<void> {
       ownerId: merchant._id,
     } as any);
 
-    console.log('🏪 2 restaurants créés');
+    logger.info({ storeCount: 2 }, 'Seed stores created');
 
     // ---------- 3. PLATS ----------
 
@@ -270,31 +271,21 @@ async function seed(): Promise<void> {
       });
     }
 
-    console.log('🍕 10 plats créés');
-
-    // ---------- RÉCAP ----------
-    console.log('\n═══════════════════════════════════════════════');
-    console.log('  ✅ SEED TERMINÉ AVEC SUCCÈS');
-    console.log('═══════════════════════════════════════════════');
-    console.log('  📧 LOGIN (mot de passe : password123)');
-    console.log('  👤 Client   : client@test.com');
-    console.log('  🏪 Merchant : merchant@test.com');
-    console.log('  🛵 Courier  : courier@test.com');
-    console.log('═══════════════════════════════════════════════');
-    console.log(`  🏪 Restaurants : ${store1.name}, ${store2.name}`);
-    console.log('  🍕 10 plats répartis sur 2 restaurants');
-    console.log('═══════════════════════════════════════════════\n');
-    console.log(`  Client ID   : ${client._id}`);
-    console.log(`  Merchant ID : ${merchant._id}`);
-    console.log(`  Courier ID  : ${courier._id}`);
-    console.log(`  Store1 ID   : ${store1._id}`);
-    console.log(`  Store2 ID   : ${store2._id}`);
-    console.log('═══════════════════════════════════════════════\n');
+    logger.info({ menuItemCount: 10 }, 'Seed menu items created');
+    logger.info(
+      {
+        userCount: 3,
+        storeCount: 2,
+        menuItemCount: 10,
+        stores: [store1.name, store2.name],
+      },
+      'Seed completed successfully',
+    );
 
     await mongoose.disconnect();
     process.exit(0);
   } catch (error) {
-    console.error('❌ Seed échoué :', error);
+    logger.error({ err: error }, 'Seed failed');
     await mongoose.disconnect();
     process.exit(1);
   }

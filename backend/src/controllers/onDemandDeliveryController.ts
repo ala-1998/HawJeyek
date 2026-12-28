@@ -29,6 +29,7 @@ import {
   getUserSockets,
 } from '../sockets/socketHandler';
 import { sendToUser, sendToUsers } from '../services/notificationService';
+import { logger } from '../utils/logger';
 
 type Request = AuthedRequest<Record<string, unknown>, Record<string, string>>;
 type DeliveryStatus = OnDemandDeliveryStatus;
@@ -326,9 +327,9 @@ export const createOnDemandDelivery = async (
           },
         });
       } catch (error) {
-        console.error(
-          "Échec de l'envoi FCM pour la demande de livraison on-demand :",
-          error,
+        logger.error(
+          { err: error, deliveryId: delivery.id },
+          'On-demand delivery FCM notification failed',
         );
       }
     }
@@ -928,9 +929,9 @@ export const acceptOffer = async (
     ]);
     for (const pushResult of pushResults) {
       if (pushResult.status === 'rejected') {
-        console.error(
-          'Échec de l’envoi des notifications après acceptation.',
-          pushResult.reason,
+        logger.error(
+          { err: pushResult.reason, deliveryId: result.deliveryId },
+          'Notifications after offer acceptance failed',
         );
       }
     }
@@ -1110,9 +1111,9 @@ export const withdrawOffer = async (
         data: { ...data, click_action: 'FLUTTER_NOTIFICATION_CLICK' },
       });
     } catch (notificationError) {
-      console.error(
-        `Échec de la notification après le retrait de l’offre ${offerId}.`,
-        notificationError,
+      logger.error(
+        { err: notificationError, offerId: offerId.toString() },
+        'Notification after offer withdrawal failed',
       );
     }
     res.json({ success: true });

@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 
 import { Order, OrderStatus } from '../models/Order';
 import { notifyCourierOrderReadySoon } from './notificationService';
+import { logger } from '../utils/logger';
 
 const CHECK_INTERVAL_MS = 30_000;
 const NOTIFY_BEFORE_MS = 5 * 60 * 1000; // 5 min avant
@@ -12,7 +13,7 @@ let intervalId: NodeJS.Timeout | null = null;
 export function startReadyNotifier(io: Server): void {
   if (intervalId) return; // déjà démarré
 
-  console.log('⏰ Ready notifier démarré (check toutes les 30s)');
+  logger.info({ intervalMs: CHECK_INTERVAL_MS }, 'Ready notifier started');
 
   intervalId = setInterval(async () => {
     try {
@@ -57,12 +58,13 @@ export function startReadyNotifier(io: Server): void {
         order.readyNotified = true;
         await order.save();
 
-        console.log(
-          `⏰ [Ready] Notification envoyée au livreur pour ${order.reference}`,
+        logger.info(
+          { orderReference: order.reference },
+          'Ready notification sent to courier',
         );
       }
     } catch (e) {
-      console.error('❌ [Ready] Error:', e);
+      logger.error({ err: e }, 'Ready notifier iteration failed');
     }
   }, CHECK_INTERVAL_MS);
 }

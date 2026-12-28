@@ -2,6 +2,7 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { isFirebaseReady } from '../config/firebase';
 import { User } from '../models/User';
 import { Types } from 'mongoose';
+import { logger } from '../utils/logger';
 
 interface NotificationPayload {
   title: string;
@@ -66,7 +67,10 @@ export async function sendToUser(
           invalidTokens.push(token);
           return;
         }
-        console.error(`Échec d'envoi FCM à l'utilisateur ${userId}:`, error);
+        logger.error(
+          { err: error, userId: userId.toString() },
+          'FCM notification send failed',
+        );
       }
     }),
   );

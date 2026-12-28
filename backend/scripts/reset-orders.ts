@@ -10,6 +10,7 @@ import { OnDemandDelivery } from '../src/models/OnDemandDelivery';
 import { Order } from '../src/models/Order';
 import { Review } from '../src/models/Review';
 import { User } from '../src/models/User';
+import { logger } from '../src/utils/logger';
 
 const MONGO_URI = process.env.MONGO_URI;
 
@@ -53,15 +54,16 @@ async function main(): Promise<void> {
       },
     );
 
-    console.log(
-      `${ordersResult.deletedCount} orders supprimées, ` +
-        `${onDemandResult.deletedCount} on-demand, ` +
-        `${couriersResult.matchedCount} couriers reset`,
-    );
-    console.log(
-      `Nettoyage complémentaire : ${deliveryOffersResult.deletedCount} offres, ` +
-        `${chatMessagesResult.deletedCount} messages, ` +
-        `${reviewsResult.deletedCount} avis.`,
+    logger.info(
+      {
+        deletedOrders: ordersResult.deletedCount,
+        deletedOnDemandDeliveries: onDemandResult.deletedCount,
+        resetCouriers: couriersResult.matchedCount,
+        deletedDeliveryOffers: deliveryOffersResult.deletedCount,
+        deletedChatMessages: chatMessagesResult.deletedCount,
+        deletedReviews: reviewsResult.deletedCount,
+      },
+      'Test data reset completed',
     );
   } finally {
     await mongoose.disconnect();
@@ -69,8 +71,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(
-    error instanceof Error ? error.message : 'Erreur inconnue pendant le reset.',
-  );
+  logger.error({ err: error }, 'Test data reset failed');
   process.exitCode = 1;
 });

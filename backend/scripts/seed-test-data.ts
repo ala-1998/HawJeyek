@@ -11,6 +11,7 @@ import { PromoCode } from '../src/models/PromoCode';
 import { Promotion } from '../src/models/Promotion';
 import { Store, type StoreType } from '../src/models/Store';
 import { User, type UserRole } from '../src/models/User';
+import { logger } from '../src/utils/logger';
 
 const MONGODB_URI =
   process.env.MONGO_URI ??
@@ -386,7 +387,7 @@ async function disconnect(): Promise<void> {
   try {
     await mongoose.disconnect();
   } catch (error) {
-    console.error('❌ Erreur lors de la déconnexion MongoDB :', error);
+    logger.error({ err: error }, 'MongoDB disconnect failed after test seed');
   }
 }
 
@@ -412,10 +413,10 @@ async function main(): Promise<void> {
   try {
     assertSafeTestDatabase(MONGODB_URI);
     await mongoose.connect(MONGODB_URI);
-    console.log('✅ Connexion à MongoDB établie');
+    logger.info('MongoDB connected for test seed');
 
     const { deletedCount } = await Order.deleteMany({});
-    console.log(`✅ Anciennes commandes supprimées : ${deletedCount}`);
+    logger.info({ deletedCount }, 'Previous test orders deleted');
 
     const users = new Map<UserRole, InstanceType<typeof User>>();
     for (const seed of userSeeds) {
@@ -434,7 +435,7 @@ async function main(): Promise<void> {
         { upsert: true, new: true, setDefaultsOnInsert: true },
       );
       users.set(seed.role, user);
-      console.log(`✅ Utilisateur ${seed.role} prêt : ${seed.email}`);
+      logger.info({ role: seed.role }, 'Test seed user ready');
     }
 
     const merchant = users.get('merchant');
@@ -469,7 +470,7 @@ async function main(): Promise<void> {
         { upsert: true, new: true, setDefaultsOnInsert: true },
       );
       stores.set(seed.name, store);
-      console.log(`✅ Restaurant créé ou mis à jour : ${seed.name}`);
+      logger.info({ storeName: seed.name }, 'Test seed store upserted');
     }
 
     for (const [storeName, items] of Object.entries(menuByStore)) {
@@ -495,7 +496,10 @@ async function main(): Promise<void> {
           { upsert: true, new: true, setDefaultsOnInsert: true },
         );
       }
-      console.log(`✅ ${items.length} articles créés ou mis à jour : ${storeName}`);
+      logger.info(
+        { itemCount: items.length, storeName },
+        'Test seed menu items upserted',
+      );
     }
 
     const pizzaStore = stores.get('Pizza Test');
@@ -519,7 +523,10 @@ async function main(): Promise<void> {
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
-    console.log('✅ Promotion active créée : Pizza Margherita (-20%, 7 jours)');
+    logger.info(
+      { storeId: pizzaStore._id.toString() },
+      'Test seed promotion upserted',
+    );
 
     await PromoCode.findOneAndUpdate(
       { code: 'PIZZAMARGHERITA20' },
@@ -535,10 +542,10 @@ async function main(): Promise<void> {
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
-    console.log('✅ Code promo actif créé : PIZZAMARGHERITA20 (20%)');
-    console.log('✅ Seed de développement terminé');
+    logger.info('Test seed promo code upserted');
+    logger.info('Test seed completed');
   } catch (error) {
-    console.error('❌ Échec du seed de développement :', error);
+    logger.error({ err: error }, 'Test seed failed');
     await disconnect();
     process.exit(1);
   }

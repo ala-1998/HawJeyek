@@ -4,10 +4,12 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 import 'dotenv/config';
 import http from 'http';
 
+import * as Sentry from '@sentry/node';
 import cors from 'cors';
 import compression from 'compression';
 import express from 'express';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import type { Server } from 'socket.io';
 
 import { assertOriginsConfiguration, isAllowedOrigin } from './config/origins';
@@ -35,8 +37,20 @@ import chatRoutes from './routes/chatRoutes';
 import promotionRoutes from './routes/promotionRoutes';
 import adminPromotionRoutes from './routes/adminPromotionRoutes';
 import { apiLimiter, authLimiter } from './middlewares/rateLimiter';
+import { requestLogger } from './middlewares/requestLogger';
 
 import { assertJwtConfiguration } from './utils/jwt';
+import { logger } from './utils/logger';
+import { isFirebaseReady } from './config/firebase';
+
+if (process.env.SENTRY_DSN) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN,
+    environment: process.env.NODE_ENV,
+    tracesSampleRate: 0.1,
+    integrations: [Sentry.expressIntegration()],
+  });
+}
 
 // ---------- Déclarations globales Express ----------
 declare global {
@@ -61,14 +75,30 @@ app.use(
     credentials: true,
   }),
 );
+app.use(requestLogger);
 app.use(express.json());
 app.use(compression());
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use('/api', apiLimiter);
 
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'haw-jeyek' });
-});
+const healthCheck = (_req: express.Request, res: express.Response): void => {
+  const mongodb = mongoose.connection.readyState === 1;
+  const firebase = isFirebaseReady();
+  const memoryMb = Math.round(process.memoryUsage().rss / 1024 / 1024);
+  const healthy = mongodb && firebase;
+
+  res.status(healthy ? 200 : 503).json({
+    server: 'ok',
+    mongodb: mongodb ? 'connected' : 'disconnected',
+    firebase: firebase ? 'ready' : 'unavailable',
+    uptime: Math.floor(process.uptime()),
+    memory: `${memoryMb} MB`,
+    version: '1.0.0',
+  });
+};
+
+app.get('/health', healthCheck);
+app.get('/api/health', healthCheck);
+app.use('/api', apiLimiter);
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/stores', storeRoutes);
@@ -91,14 +121,13 @@ app.use('/api/courier', courierRoutes);
 app.use('/api/notifications', notificationRoutes);   // ✅ AJOUTÉ
 app.use('/api/users', userRoutes);
 
+Sentry.setupExpressErrorHandler(app);
 
 // ---------- Serveur HTTP unique (Express + Socket.io) ----------
 const httpServer = http.createServer(app);
 httpServer.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code === 'EADDRINUSE') {
-    console.error(
-      `Le port ${PORT} est déjà utilisé. Lancez : netstat -ano | findstr :${PORT}, puis taskkill /PID <pid> /F, ou changez PORT dans .env.`,
-    );
+    logger.error({ port: PORT }, 'Server port is already in use');
     process.exit(1);
   }
 
@@ -117,11 +146,10 @@ async function start(): Promise<void> {
     initFirebase();
     await connectDb(MONGO_URI);
     httpServer.listen(PORT, '0.0.0.0', () => {
-      console.log(`🚀 HawJeyek API + WS listening on port ${PORT}`);
-      console.log(`📡 Accessible depuis le réseau local : http://<ton-ip>:${PORT}`);
+      logger.info({ port: PORT }, 'HawJeyek API and WebSocket server listening');
     });
   } catch (error) {
-    console.error('Failed to start server', error);
+    logger.error({ err: error }, 'Failed to start server');
     process.exit(1);
   }
 }

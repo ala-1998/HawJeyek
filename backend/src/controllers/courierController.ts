@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 
 import { User } from '../models/User';
 import { Order, OrderStatus } from '../models/Order';
+import { logger } from '../utils/logger';
 import {
   OnDemandDelivery,
   OnDemandDeliveryStatus,
@@ -94,8 +95,9 @@ export const toggleAvailability = async (
       }).select('_id');
 
       if (pendingOrders.length > 0) {
-        console.log(
-          `🔔 Courier Online → re-dispatch ${pendingOrders.length} commande(s)`,
+        logger.info(
+          { pendingOrderCount: pendingOrders.length },
+          'Redispatching orders after courier became available',
         );
       }
 

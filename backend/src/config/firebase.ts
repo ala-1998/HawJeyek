@@ -1,6 +1,7 @@
 import { initializeApp, cert, type App } from 'firebase-admin/app';
 import path from 'path';
 import fs from 'fs';
+import { logger } from '../utils/logger';
 
 let initialized = false;
 let appInstance: App | null = null;
@@ -61,8 +62,8 @@ export function initFirebase(): void {
       );
 
       if (!fs.existsSync(keyPath)) {
-        console.warn(
-          '⚠️ Firebase Admin non initialisé — définissez FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL et FIREBASE_PRIVATE_KEY, ou FIREBASE_SERVICE_ACCOUNT, ou fournissez firebase-service-account.json. Les notifications Firebase sont désactivées.',
+        logger.warn(
+          'Firebase Admin is not initialized; notifications are disabled',
         );
         return;
       }
@@ -76,9 +77,9 @@ export function initFirebase(): void {
     });
 
     initialized = true;
-    console.log(sourceMessage);
+    logger.info({ source: sourceMessage }, 'Firebase Admin initialized');
   } catch (error) {
-    console.error('❌ Firebase init échoué:', error);
+    logger.error({ err: error }, 'Firebase Admin initialization failed');
   }
 }
 
