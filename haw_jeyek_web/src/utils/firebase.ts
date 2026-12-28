@@ -1,6 +1,7 @@
 import type { Messaging } from 'firebase/messaging';
-import { getApp, getApps, initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
+import { getMessaging, isSupported } from 'firebase/messaging';
 
 export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -22,27 +23,28 @@ export const isFirebaseAuthConfigured = [
   firebaseConfig.appId,
 ].every((value) => typeof value === 'string' && value.trim().length > 0);
 
+export const firebaseApp: FirebaseApp | null = getApps().length > 0
+  ? getApp()
+  : isFirebaseAuthConfigured
+    ? initializeApp(firebaseConfig)
+    : null;
+
 export function getFirebaseAuth() {
-  if (!isFirebaseAuthConfigured) {
+  if (!isFirebaseAuthConfigured || !firebaseApp) {
     throw new Error('La configuration Firebase Authentication est incomplète.');
   }
 
-  const app =
-    getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-  return getAuth(app);
+  return getAuth(firebaseApp);
 }
 
 export async function getFirebaseMessaging(): Promise<Messaging> {
-  if (!isFirebaseConfigured) {
+  if (!isFirebaseConfigured || !firebaseApp) {
     throw new Error('La configuration Firebase Web est incomplète.');
   }
 
-  const { getMessaging, isSupported } = await import('firebase/messaging');
   if (!(await isSupported())) {
     throw new Error('Firebase Cloud Messaging n’est pas pris en charge.');
   }
 
-  const app =
-    getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-  return getMessaging(app);
+  return getMessaging(firebaseApp);
 }

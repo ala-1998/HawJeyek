@@ -54,12 +54,13 @@ export default function CourierHistoryPage() {
   const [period, setPeriod] = useState<CourierHistoryPeriod>('today');
   const [history, setHistory] = useState<CourierHistory | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    fetchCourierHistory(period)
+    fetchCourierHistory(period, 1)
       .then((result) => {
         if (!active) return;
         setHistory(result);
@@ -78,8 +79,41 @@ export default function CourierHistoryPage() {
   }, [period, refreshKey]);
 
   function refreshHistory() {
+    setHistory(null);
     setLoading(true);
     setRefreshKey((key) => key + 1);
+  }
+
+  async function loadMoreHistory() {
+    if (
+      !history ||
+      history.pagination.page >= history.pagination.pages ||
+      loadingMore
+    ) {
+      return;
+    }
+
+    setLoadingMore(true);
+    setError('');
+    try {
+      const nextPage = await fetchCourierHistory(
+        period,
+        history.pagination.page + 1,
+        history.pagination.limit,
+      );
+      setHistory((current) =>
+        current
+          ? {
+              ...nextPage,
+              deliveries: [...current.deliveries, ...nextPage.deliveries],
+            }
+          : nextPage,
+      );
+    } catch (loadError: unknown) {
+      setError(getErrorMessage(loadError));
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   return (
@@ -119,6 +153,7 @@ export default function CourierHistoryPage() {
                 aria-pressed={selected}
                 onClick={() => {
                   if (option.value === period) return;
+                  setHistory(null);
                   setLoading(true);
                   setPeriod(option.value);
                 }}
@@ -146,6 +181,13 @@ export default function CourierHistoryPage() {
             {history?.count ?? 0} livraison(s)
           </span>
         </section>
+
+        {history && (
+          <p className="mx-5 mt-4 text-sm font-semibold text-text-secondary" aria-live="polite">
+            {history.deliveries.length === 0 ? 0 : 1}-{history.deliveries.length} sur{' '}
+            {history.pagination.total} résultats
+          </p>
+        )}
 
         {loading ? (
           <div className="grid min-h-64 place-items-center">
@@ -251,6 +293,18 @@ export default function CourierHistoryPage() {
               </li>
             ))}
           </ul>
+        )}
+        {history && history.pagination.page < history.pagination.pages && (
+          <div className="px-5">
+            <button
+              type="button"
+              onClick={() => void loadMoreHistory()}
+              disabled={loadingMore}
+              className="min-h-12 w-full rounded-[14px] bg-ink-black px-4 font-bold text-white disabled:opacity-60"
+            >
+              {loadingMore ? 'Chargement...' : 'Charger plus'}
+            </button>
+          </div>
         )}
       </div>
     </main>

@@ -1,15 +1,16 @@
 import axios from 'axios';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   cancelClientOrder,
-  fetchClientOrders,
+  fetchClientOrdersPage,
   type ClientOrderSummary,
 } from '../api/order.api';
 import { fetchRestaurantMenu } from '../api/store.api';
 import type { RestaurantMenuItem } from '../api/store.api';
 import ImageWithFallback from '../components/ImageWithFallback';
 import Avatar from '../components/Avatar';
+import { SkeletonList } from '../components/Skeleton';
 import { useCartStore, type SelectedCartOption } from '../store/cart.store';
 import { useToastStore } from '../store/toast.store';
 
@@ -418,8 +419,15 @@ export default function OrdersPage() {
   const clearCart = useCartStore((state) => state.clear);
   const showToast = useToastStore((state) => state.show);
   const [orders, setOrders] = useState<ClientOrderSummary[]>([]);
+  const [pagination, setPagination] = useState<{
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<OrderTab>('active');
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [cancelTarget, setCancelTarget] = useState<ClientOrderSummary | null>(
@@ -436,6 +444,8 @@ export default function OrdersPage() {
 
   const reload = useCallback(() => {
     setError('');
+    setOrders([]);
+    setPagination(null);
     setLoading(true);
     setRefreshKey((key) => key + 1);
   }, []);
@@ -443,10 +453,11 @@ export default function OrdersPage() {
   useEffect(() => {
     let active = true;
 
-    void fetchClientOrders()
+    void fetchClientOrdersPage(1, 20, activeTab)
       .then((result) => {
         if (active) {
-          setOrders(result);
+          setOrders(result.orders);
+          setPagination(result.pagination);
           setError('');
         }
       })
@@ -460,17 +471,38 @@ export default function OrdersPage() {
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, [activeTab, refreshKey]);
 
-  const activeOrders = useMemo(
-    () => orders.filter((order) => !TERMINAL_STATUSES.has(order.status)),
-    [orders],
-  );
-  const pastOrders = useMemo(
-    () => orders.filter((order) => TERMINAL_STATUSES.has(order.status)),
-    [orders],
-  );
-  const visibleOrders = activeTab === 'active' ? activeOrders : pastOrders;
+  const visibleOrders = orders;
+
+  function changeTab(tab: OrderTab) {
+    if (tab === activeTab) return;
+    setOrders([]);
+    setPagination(null);
+    setError('');
+    setLoading(true);
+    setActiveTab(tab);
+  }
+
+  async function loadMoreOrders() {
+    if (!pagination || pagination.page >= pagination.pages || loadingMore) return;
+
+    setLoadingMore(true);
+    setError('');
+    try {
+      const result = await fetchClientOrdersPage(
+        pagination.page + 1,
+        pagination.limit,
+        activeTab,
+      );
+      setOrders((current) => [...current, ...result.orders]);
+      setPagination(result.pagination);
+    } catch (loadError: unknown) {
+      setError(getErrorMessage(loadError));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   function trackOrder(order: ClientOrderSummary) {
     navigate(`/order/${encodeURIComponent(order._id)}`, {
@@ -486,11 +518,16 @@ export default function OrdersPage() {
     try {
       await cancelClientOrder(cancelTarget._id);
       setOrders((current) =>
-        current.map((order) =>
-          order._id === cancelTarget._id
-            ? { ...order, status: 'CANCELLED' }
-            : order,
-        ),
+        current.filter((order) => order._id !== cancelTarget._id),
+      );
+      setPagination((current) =>
+        current
+          ? {
+              ...current,
+              total: Math.max(0, current.total - 1),
+              pages: Math.ceil(Math.max(0, current.total - 1) / current.limit),
+            }
+          : current,
       );
       showToast('La commande a été annulée.');
       setCancelTarget(null);
@@ -644,27 +681,27 @@ export default function OrdersPage() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'active'}
-            onClick={() => setActiveTab('active')}
+            onClick={() => changeTab('active')}
             className={`min-h-[42px] flex-1 rounded-full px-3 text-[13.5px] font-black transition-colors ${
               activeTab === 'active'
                 ? 'bg-brand-yellow text-ink-black'
                 : 'text-text-secondary'
             }`}
           >
-            En cours ({activeOrders.length})
+            En cours{activeTab === 'active' && pagination ? ` (${pagination.total})` : ''}
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'history'}
-            onClick={() => setActiveTab('history')}
+            onClick={() => changeTab('history')}
             className={`min-h-[42px] flex-1 rounded-full px-3 text-[13.5px] font-black transition-colors ${
               activeTab === 'history'
                 ? 'bg-brand-yellow text-ink-black'
                 : 'text-text-secondary'
             }`}
           >
-            Historique ({pastOrders.length})
+            Historique{activeTab === 'history' && pagination ? ` (${pagination.total})` : ''}
           </button>
         </div>
 
@@ -684,13 +721,15 @@ export default function OrdersPage() {
           </div>
         )}
 
+        {pagination && (
+          <p className="mt-4 text-sm font-semibold text-text-secondary" aria-live="polite">
+            {orders.length === 0 ? 0 : 1}-{orders.length} sur {pagination.total} résultats
+          </p>
+        )}
+
         {loading && orders.length === 0 ? (
-          <div className="flex min-h-[50vh] items-center justify-center">
-            <span
-              className="h-9 w-9 animate-spin rounded-full border-[3px] border-brand-yellow border-t-brand-dark"
-              role="status"
-              aria-label="Chargement des commandes"
-            />
+          <div className="mt-4" aria-busy="true" aria-label="Chargement des commandes">
+            <SkeletonList count={4} />
           </div>
         ) : visibleOrders.length === 0 ? (
           <EmptyOrders tab={activeTab} />
@@ -709,6 +748,16 @@ export default function OrdersPage() {
               />
             ))}
           </div>
+        )}
+        {pagination && pagination.page < pagination.pages && (
+          <button
+            type="button"
+            onClick={() => void loadMoreOrders()}
+            disabled={loadingMore}
+            className="mt-5 min-h-12 w-full rounded-xl bg-ink-black px-4 font-bold text-white disabled:opacity-60"
+          >
+            {loadingMore ? 'Chargement...' : 'Charger plus'}
+          </button>
         )}
       </div>
     </main>

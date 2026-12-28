@@ -99,6 +99,17 @@ interface CreateOrderResponse {
 interface OrdersResponse {
   success: boolean;
   data: ClientOrderSummary[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
+export interface PaginatedClientOrders {
+  orders: ClientOrderSummary[];
+  pagination: OrdersResponse['pagination'];
 }
 
 interface OrderResponse {
@@ -116,9 +127,22 @@ interface PromoValidationResponse {
   data: PromoValidationResult;
 }
 
+export async function fetchClientOrdersPage(
+  page = 1,
+  limit = 20,
+  status?: string,
+): Promise<PaginatedClientOrders> {
+  const { data } = await apiClient.get<OrdersResponse>('/orders', {
+    params: { page, limit, ...(status ? { status } : {}) },
+  });
+  return { orders: data.data, pagination: data.pagination };
+}
+
 export async function fetchClientOrders(): Promise<ClientOrderSummary[]> {
-  const { data } = await apiClient.get<OrdersResponse>('/orders');
-  return data.data;
+  const firstPage = await fetchClientOrdersPage(1, 50);
+  if (firstPage.pagination.pages < 2) return firstPage.orders;
+  const secondPage = await fetchClientOrdersPage(2, 50);
+  return [...firstPage.orders, ...secondPage.orders];
 }
 
 export async function fetchOrderById(

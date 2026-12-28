@@ -13,6 +13,10 @@ import { DeliveryZone } from '../models/DeliveryZone';
 import type { AuthedRequest } from '../types/auth';
 import { normalizeMenuOptions } from '../utils/menuOptions';
 import { getUserSockets } from '../sockets/socketHandler';
+import {
+  createPaginationMetadata,
+  parsePagination,
+} from '../utils/pagination';
 
 const STORE_TYPES = [
   'restaurant',
@@ -277,11 +281,11 @@ export const listUsers = async (
       return;
     }
 
-    const { role, search, limit = '100' } = req.query as {
+    const { role, search } = req.query as {
       role?: string;
       search?: string;
-      limit?: string;
     };
+    const pagination = parsePagination(req.query.page, req.query.limit);
 
     const filter: any = {};
     if (role && role !== 'all') filter.role = role;
@@ -293,12 +297,25 @@ export const listUsers = async (
       ];
     }
 
-    const users = await User.find(filter)
-      .select('-password')
-      .sort({ createdAt: -1 })
-      .limit(Math.min(parseInt(limit, 10), 500));
+    const [users, total] = await Promise.all([
+      User.find(filter)
+        .select('-password')
+        .sort({ createdAt: -1 })
+        .skip((pagination.page - 1) * pagination.limit)
+        .limit(pagination.limit),
+      User.countDocuments(filter),
+    ]);
 
-    res.json({ success: true, count: users.length, data: users });
+    res.json({
+      success: true,
+      count: users.length,
+      data: users,
+      pagination: createPaginationMetadata(
+        pagination.page,
+        pagination.limit,
+        total,
+      ),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     res.status(500).json({ success: false, message });
@@ -855,22 +872,35 @@ export const listAllOrders = async (
       return;
     }
 
-    const { status, limit = '200' } = req.query as {
+    const { status } = req.query as {
       status?: string;
-      limit?: string;
     };
+    const pagination = parsePagination(req.query.page, req.query.limit);
 
     const filter: any = {};
     if (status && status !== 'all') filter.status = status;
 
-    const orders = await Order.find(filter as any)
-      .populate('storeId', 'name type')
-      .populate('customerId', 'name email')
-      .populate('courierId', 'name email avatar')
-      .sort({ createdAt: -1 })
-      .limit(Math.min(parseInt(limit, 10), 500));
+    const [orders, total] = await Promise.all([
+      Order.find(filter as any)
+        .populate('storeId', 'name type')
+        .populate('customerId', 'name email')
+        .populate('courierId', 'name email avatar')
+        .sort({ createdAt: -1 })
+        .skip((pagination.page - 1) * pagination.limit)
+        .limit(pagination.limit),
+      Order.countDocuments(filter),
+    ]);
 
-    res.json({ success: true, count: orders.length, data: orders });
+    res.json({
+      success: true,
+      count: orders.length,
+      data: orders,
+      pagination: createPaginationMetadata(
+        pagination.page,
+        pagination.limit,
+        total,
+      ),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
     res.status(500).json({ success: false, message });

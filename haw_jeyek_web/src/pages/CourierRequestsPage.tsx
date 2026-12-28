@@ -265,6 +265,10 @@ export default function CourierRequestsPage() {
   const [restaurantOffer, setRestaurantOffer] = useState<CourierOffer | null>(
     null,
   );
+  const [optimisticAcceptedOffer, setOptimisticAcceptedOffer] = useState<{
+    reference: string;
+    status: 'DRIVER_ACCEPTED';
+  } | null>(null);
   const [showOrderSheet, setShowOrderSheet] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -433,12 +437,19 @@ export default function CourierRequestsPage() {
       stopRingtone();
       setBusyId(orderId);
       setError('');
+      handledPendingOfferIdsRef.current.add(orderId);
+      setRestaurantOffer(null);
+      setShowOrderSheet(false);
+      if (accept) {
+        setOptimisticAcceptedOffer({
+          reference: offer.reference,
+          status: 'DRIVER_ACCEPTED',
+        });
+      }
       try {
         if (accept) {
           await acceptCourierOrder(orderId, selectedEta);
-          handledPendingOfferIdsRef.current.add(orderId);
-          setRestaurantOffer(null);
-          setShowOrderSheet(false);
+          setOptimisticAcceptedOffer(null);
           showToast(`Course ${offer.reference} acceptée.`);
           setLoading(true);
           setRefreshKey((key) => key + 1);
@@ -446,9 +457,6 @@ export default function CourierRequestsPage() {
         }
 
         await rejectCourierOrder(orderId);
-        handledPendingOfferIdsRef.current.add(orderId);
-        setRestaurantOffer(null);
-        setShowOrderSheet(false);
         setLoading(true);
         setRefreshKey((key) => key + 1);
         showToast(
@@ -457,6 +465,10 @@ export default function CourierRequestsPage() {
             : 'Course refusée.',
         );
       } catch (actionError: unknown) {
+        handledPendingOfferIdsRef.current.delete(orderId);
+        setOptimisticAcceptedOffer(null);
+        setRestaurantOffer(offer);
+        setShowOrderSheet(true);
         const message = getErrorMessage(actionError);
         setError(message);
         showToast(message, 'error');
@@ -607,6 +619,15 @@ export default function CourierRequestsPage() {
             Réessayer
           </button>
         </div>
+      )}
+
+      {optimisticAcceptedOffer && (
+        <p
+          className="mx-5 mt-4 rounded-[14px] bg-green-50 p-3 text-sm font-bold text-green-800"
+          role="status"
+        >
+          Course {optimisticAcceptedOffer.reference} — {optimisticAcceptedOffer.status}
+        </p>
       )}
 
       {loading && !hasRequests ? (

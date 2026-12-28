@@ -143,6 +143,12 @@ export interface CourierHistory {
   count: number;
   totalEarnings: number;
   deliveries: CourierHistoryDelivery[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
 }
 
 interface ApiResponse<T> {
@@ -203,12 +209,23 @@ export async function fetchActiveCourierOnDemandDelivery(): Promise<
 
 export async function fetchCourierHistory(
   period: CourierHistoryPeriod,
+  page = 1,
+  limit = 20,
 ): Promise<CourierHistory> {
-  const { data } = await apiClient.get<ApiResponse<CourierHistory>>(
+  const { data } = await apiClient.get<{
+    success: boolean;
+    data: CourierHistoryDelivery[];
+    summary: Omit<CourierHistory, 'deliveries' | 'pagination'>;
+    pagination: CourierHistory['pagination'];
+  }>(
     '/courier/history',
-    { params: { period } },
+    { params: { period, page, limit } },
   );
-  return data.data;
+  return {
+    ...data.summary,
+    deliveries: data.data,
+    pagination: data.pagination,
+  };
 }
 
 export async function setCourierAvailability(

@@ -18,7 +18,6 @@ export default defineConfig({
               name: 'firebase-vendor',
               test: /node_modules[\\/](firebase|@firebase)[\\/]/,
               priority: 20,
-              maxSize: 220 * 1024,
             },
             {
               name: 'map-vendor',

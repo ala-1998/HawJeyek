@@ -14,6 +14,7 @@ import {
 import { connectSocket } from '../api/socket';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
+import { SkeletonList } from '../components/Skeleton';
 import Avatar from '../components/Avatar';
 import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 
@@ -336,26 +337,31 @@ export default function MerchantDashboard() {
     order: MerchantOrder,
     prepTimeMinutes: number,
   ): Promise<boolean> {
+    setOrders((current) =>
+      current.map((item) =>
+        item._id === order._id
+          ? {
+              ...item,
+              status: 'ACCEPTED_BY_RESTAURANT',
+              prepTimeMinutes,
+            }
+          : item,
+      ),
+    );
     stopRingtone();
     setBusyOrderId(order._id);
     setError('');
     try {
       await acceptMerchantOrder(order._id, prepTimeMinutes);
-      setOrders((current) =>
-        current.map((item) =>
-          item._id === order._id
-            ? {
-                ...item,
-                status: 'ACCEPTED_BY_RESTAURANT',
-                prepTimeMinutes,
-              }
-            : item,
-        ),
-      );
       showToast(`Commande acceptée — préparation en ${prepTimeMinutes} min.`);
       return true;
     } catch (acceptError: unknown) {
-      setError(getErrorMessage(acceptError));
+      const message = getErrorMessage(acceptError);
+      setOrders((current) =>
+        current.map((item) => (item._id === order._id ? order : item)),
+      );
+      setError(message);
+      showToast(message, 'error');
       return false;
     } finally {
       setBusyOrderId(null);
@@ -366,19 +372,26 @@ export default function MerchantDashboard() {
     order: MerchantOrder,
     cancelReason: string,
   ): Promise<boolean> {
+    setOrders((current) => current.filter((item) => item._id !== order._id));
     setBusyOrderId(order._id);
     setError('');
     try {
       await cancelMerchantOrder(order._id, cancelReason);
-      setOrders((current) =>
-        current.filter((item) => item._id !== order._id),
-      );
       showToast('Commande annulée.');
       return true;
     } catch (cancelError: unknown) {
       const message = getErrorMessage(cancelError);
+      setOrders((current) =>
+        current.some((item) => item._id === order._id)
+          ? current
+          : [...current, order].sort(
+              (left, right) =>
+                new Date(right.createdAt).getTime() -
+                new Date(left.createdAt).getTime(),
+            ),
+      );
       setError(message);
-      showToast(message);
+      showToast(message, 'error');
       return false;
     } finally {
       setBusyOrderId(null);
@@ -450,12 +463,8 @@ export default function MerchantDashboard() {
 
           <section className="mt-3" aria-live="polite">
             {loading ? (
-              <div className="flex min-h-56 items-center justify-center">
-                <span
-                  className="h-9 w-9 animate-spin rounded-full border-[3px] border-brand-yellow border-t-brand-dark"
-                  role="status"
-                  aria-label="Chargement des commandes"
-                />
+              <div className="mt-4" aria-busy="true" aria-label="Chargement des commandes">
+                <SkeletonList count={3} />
               </div>
             ) : currentOrders.length === 0 ? (
               <MerchantEmptyState

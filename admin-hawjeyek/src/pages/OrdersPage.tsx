@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchOrders } from '../api/admin.api';
+import { fetchOrdersPage } from '../api/admin.api';
 import type { Order } from '../api/types';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -15,6 +15,13 @@ const STATUS_COLORS: Record<string, string> = {
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [pagination, setPagination] = useState<{
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  } | null>(null);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('all');
   const [error, setError] = useState('');
@@ -22,15 +29,17 @@ export default function OrdersPage() {
   function changeStatus(nextStatus: string) {
     if (nextStatus === status) return;
     setLoading(true);
+    setPage(1);
     setStatus(nextStatus);
   }
 
   useEffect(() => {
     let active = true;
-    fetchOrders({ status })
+    fetchOrdersPage({ status, page, limit: 20 })
       .then((data) => {
         if (active) {
-          setOrders(data);
+          setOrders(data.data);
+          setPagination(data.pagination);
           setError('');
         }
       })
@@ -50,13 +59,17 @@ export default function OrdersPage() {
     return () => {
       active = false;
     };
-  }, [status]);
+  }, [page, status]);
 
   return (
     <div>
       <div className="mb-6 md:mb-8">
         <h1 className="text-2xl font-black md:text-3xl">Commandes</h1>
-        <p className="text-gray-500 mt-1">{orders.length} commandes</p>
+        <p className="mt-1 text-gray-500">
+          {pagination
+            ? `${pagination.total === 0 ? 0 : (page - 1) * pagination.limit + 1}-${Math.min(page * pagination.limit, pagination.total)} sur ${pagination.total} résultats`
+            : 'Chargement des commandes...'}
+        </p>
       </div>
 
       <div className="mb-6 flex flex-wrap gap-2">
@@ -149,6 +162,38 @@ export default function OrdersPage() {
           </tbody>
         </table>
       </div>
+      {pagination && pagination.pages > 1 && (
+        <nav
+          className="mt-5 flex items-center justify-between gap-3"
+          aria-label="Pagination des commandes"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setPage((current) => Math.max(1, current - 1));
+            }}
+            disabled={loading || page <= 1}
+            className="min-h-11 rounded-lg border border-gray-200 bg-white px-4 font-bold disabled:opacity-50"
+          >
+            Précédent
+          </button>
+          <span className="text-sm font-semibold text-gray-500">
+            Page {page} sur {pagination.pages}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setPage((current) => Math.min(pagination.pages, current + 1));
+            }}
+            disabled={loading || page >= pagination.pages}
+            className="min-h-11 rounded-lg border border-gray-200 bg-white px-4 font-bold disabled:opacity-50"
+          >
+            Suivant
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

@@ -8,9 +8,10 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { updateMyAvatar, updateMyProfile } from '../api/user.api';
-import { fetchClientOrders } from '../api/order.api';
+import { fetchClientOrdersPage } from '../api/order.api';
 import Avatar from '../components/Avatar';
 import ImageUploader from '../components/ImageUploader';
+import { SkeletonProfile } from '../components/Skeleton';
 import { useAuthStore } from '../store/auth.store';
 import { useCartStore } from '../store/cart.store';
 import { useToastStore } from '../store/toast.store';
@@ -181,6 +182,8 @@ export default function ProfilePage() {
 
   const [orderCount, setOrderCount] = useState(0);
   const [deliveredCount, setDeliveredCount] = useState(0);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatar);
   const [editOpen, setEditOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -193,26 +196,38 @@ export default function ProfilePage() {
 
   useEffect(() => {
     let active = true;
-    fetchClientOrders()
-      .then((orders) => {
+    Promise.all([
+      fetchClientOrdersPage(1, 1),
+      fetchClientOrdersPage(1, 1, 'DELIVERED'),
+    ])
+      .then(([orders, deliveredOrders]) => {
         if (!active) return;
-        setOrderCount(orders.length);
-        setDeliveredCount(orders.filter((order) => order.status === 'DELIVERED').length);
+        setOrderCount(orders.pagination.total);
+        setDeliveredCount(deliveredOrders.pagination.total);
       })
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        if (active) showToast(getErrorMessage(error), 'error');
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [showToast]);
 
   async function saveAvatar(avatar: string) {
+    const previousAvatar = user?.avatar;
+    setAvatarPreview(avatar);
     setAvatarSaving(true);
     try {
       const updatedUser = await updateMyAvatar(avatar);
       updateUser(updatedUser);
+      setAvatarPreview(updatedUser.avatar);
       showToast(t('profile.photoUpdated'));
       setPhotoOpen(false);
     } catch (error) {
+      setAvatarPreview(previousAvatar);
       showToast(getErrorMessage(error), 'error');
       throw error;
     } finally {
@@ -256,6 +271,14 @@ export default function ProfilePage() {
         ? 'LIVREUR'
         : 'CLIENT';
 
+  if (profileLoading) {
+    return (
+      <main className="min-h-screen bg-[#F7F7F7] pb-28" aria-busy="true">
+        <SkeletonProfile />
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#F7F7F7] pb-28 text-ink-black">
       <header className="relative h-[212px] overflow-visible rounded-b-[32px] bg-gradient-to-r from-brand-yellow via-brand-orange to-brand-dark">
@@ -277,7 +300,7 @@ export default function ProfilePage() {
       <section className="relative z-10 mx-auto -mt-[102px] max-w-2xl px-4 text-center">
         <div className="mx-auto w-fit rounded-full border-[5px] border-[#F7F7F7] bg-white shadow-md">
           <Avatar
-            src={user?.avatar}
+            src={avatarPreview}
             name={user?.name ?? 'Client'}
             size="lg"
             className="h-[96px] w-[96px] bg-brand-yellow text-2xl"
@@ -458,7 +481,7 @@ export default function ProfilePage() {
             <h2 id="photo-title" className="text-lg font-black">{t('profile.changePhoto')}</h2>
             <div className="mt-4">
               <ImageUploader
-                imageUrl={user?.avatar}
+                imageUrl={avatarPreview}
                 onUploadSuccess={saveAvatar}
                 buttonLabel={t('profile.changePhoto')}
               />
@@ -546,16 +569,20 @@ function EditProfileModal({
     event.preventDefault();
     setSaving(true);
     setError('');
+    const previousUser = user;
+    const profile = {
+      name: name.trim(),
+      email: email.trim(),
+      phone: phone.replace(/\s/g, ''),
+    };
+    updateUser(profile);
     try {
-      const updatedUser = await updateMyProfile({
-        name: name.trim(),
-        email: email.trim(),
-        phone: phone.replace(/\s/g, ''),
-      });
+      const updatedUser = await updateMyProfile(profile);
       updateUser(updatedUser);
       showToast('Profil mis à jour.');
       onSaved();
     } catch (saveError: unknown) {
+      if (previousUser) updateUser(previousUser);
       const message = getErrorMessage(saveError);
       setError(message);
       showToast(message, 'error');

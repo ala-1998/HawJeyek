@@ -29,6 +29,7 @@ import {
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
 import Avatar from '../components/Avatar';
+import { SkeletonList } from '../components/Skeleton';
 import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 
 function getErrorMessage(error: unknown): string {
@@ -301,20 +302,32 @@ export default function CourierDashboard() {
 
     if (!nextStatus) return;
 
+    const previousStatus = activeOrder.status;
+    setActiveOrder((current) =>
+      current ? { ...current, status: nextStatus } : current,
+    );
     setBusyOrderId(activeOrder._id);
     setError('');
     try {
       await updateCourierOrderStatus(activeOrder._id, nextStatus);
-      setActiveOrder((current) =>
-        current ? { ...current, status: nextStatus } : current,
-      );
       showToast(
         nextStatus === 'DELIVERED'
           ? 'Livraison terminée !'
           : 'Étape de livraison mise à jour.',
       );
+    } catch (statusError: unknown) {
+      const message = getErrorMessage(statusError);
+      setActiveOrder((current) =>
+        current ? { ...current, status: previousStatus } : current,
+      );
+      setError(message);
+      showToast(message, 'error');
+      setBusyOrderId(null);
+      return;
+    }
 
-      if (nextStatus === 'DELIVERED') {
+    if (nextStatus === 'DELIVERED') {
+      try {
         const [nextStats, nextEarnings, nextOrder, nextOnDemand] = await Promise.all([
           fetchCourierStats(),
           fetchCourierEarnings(),
@@ -326,12 +339,13 @@ export default function CourierDashboard() {
         setActiveOrder(nextOrder);
         setActiveOnDemand(nextOnDemand);
         activeOrderIdRef.current = nextOrder?._id ?? null;
+      } catch (refreshError: unknown) {
+        const message = getErrorMessage(refreshError);
+        setError(message);
+        showToast(message, 'error');
       }
-    } catch (statusError: unknown) {
-      setError(getErrorMessage(statusError));
-    } finally {
-      setBusyOrderId(null);
     }
+    setBusyOrderId(null);
   }
 
   const orderStatusLabel = activeOrder
@@ -385,12 +399,8 @@ export default function CourierDashboard() {
         </header>
 
         {loading && !stats ? (
-          <div className="grid min-h-64 place-items-center">
-            <span
-              className="h-9 w-9 animate-spin rounded-full border-[3px] border-brand-yellow/40 border-t-brand-dark"
-              role="status"
-              aria-label="Chargement du tableau de bord"
-            />
+          <div className="mt-6" aria-busy="true" aria-label="Chargement du tableau de bord">
+            <SkeletonList count={4} />
           </div>
         ) : (
           <>

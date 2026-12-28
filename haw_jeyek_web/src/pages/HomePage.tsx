@@ -10,6 +10,7 @@ import {
 import { fetchRestaurants, type Restaurant } from '../api/store.api';
 import ImageWithFallback from '../components/ImageWithFallback';
 import RestaurantCard from '../components/RestaurantCard';
+import { SkeletonCard } from '../components/Skeleton';
 import { useCartStore } from '../store/cart.store';
 
 const categories = [
@@ -433,11 +434,13 @@ export default function HomePage() {
 
         {loading ? (
           <div
-            className="flex min-h-[40vh] items-center justify-center"
+            className="grid grid-cols-1 gap-5 px-6 pb-10 md:grid-cols-2 xl:grid-cols-4"
             aria-label="Chargement des restaurants"
             aria-busy="true"
           >
-            <span className="h-9 w-9 animate-spin rounded-full border-[3px] border-surface border-t-brand-dark" />
+            {Array.from({ length: 4 }, (_, index) => (
+              <SkeletonCard key={index} />
+            ))}
           </div>
         ) : error ? (
           <div

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { useEffect, useState, type FormEvent } from 'react';
-import { fetchUsers, deleteUser } from '../api/admin.api';
+import { fetchUsersPage, deleteUser } from '../api/admin.api';
 import {
   resetUserPassword,
   updateUser as saveUser,
@@ -13,6 +13,13 @@ import Avatar from '../components/Avatar';
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
+  const [pagination, setPagination] = useState<{
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  } | null>(null);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -39,10 +46,11 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true;
-    fetchUsers({ search: appliedSearch, role })
+    fetchUsersPage({ search: appliedSearch, role, page, limit: 20 })
       .then((data) => {
         if (active) {
-          setUsers(data);
+          setUsers(data.data);
+          setPagination(data.pagination);
           setError('');
         }
       })
@@ -58,10 +66,11 @@ export default function UsersPage() {
     return () => {
       active = false;
     };
-  }, [appliedSearch, role, refreshKey]);
+  }, [appliedSearch, page, role, refreshKey]);
 
   function refresh() {
     setLoading(true);
+    setPage(1);
     setRefreshKey((key) => key + 1);
   }
 
@@ -69,7 +78,12 @@ export default function UsersPage() {
     if (!confirm(`Supprimer ${name} ? Cette action est irréversible.`)) return;
     try {
       await deleteUser(id);
-      refresh();
+      if (users.length === 1 && page > 1) {
+        setLoading(true);
+        setPage((current) => current - 1);
+      } else {
+        refresh();
+      }
     } catch (actionError: unknown) {
       setError(actionError instanceof Error ? actionError.message : 'Impossible de supprimer cet utilisateur.');
     }
@@ -145,7 +159,11 @@ export default function UsersPage() {
       <div className="mb-6 flex flex-col items-start justify-between gap-3 sm:mb-8 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-black md:text-3xl">Utilisateurs</h1>
-          <p className="text-gray-500 mt-1">{users.length} utilisateurs</p>
+          <p className="mt-1 text-gray-500">
+            {pagination
+              ? `${pagination.total === 0 ? 0 : (page - 1) * pagination.limit + 1}-${Math.min(page * pagination.limit, pagination.total)} sur ${pagination.total} résultats`
+              : 'Chargement des utilisateurs...'}
+          </p>
         </div>
       </div>
 
@@ -177,6 +195,7 @@ export default function UsersPage() {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               setLoading(true);
+              setPage(1);
               setAppliedSearch(search);
               setRefreshKey((key) => key + 1);
             }
@@ -187,6 +206,7 @@ export default function UsersPage() {
           value={role}
           onChange={(e) => {
             setLoading(true);
+            setPage(1);
             setRole(e.target.value);
           }}
           className="min-h-11 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 font-semibold outline-none focus:border-brand-yellow sm:w-auto"
@@ -280,6 +300,39 @@ export default function UsersPage() {
           </table>
         )}
       </div>
+
+      {pagination && pagination.pages > 1 && (
+        <nav
+          className="mt-5 flex items-center justify-between gap-3"
+          aria-label="Pagination des utilisateurs"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setPage((current) => Math.max(1, current - 1));
+            }}
+            disabled={loading || page <= 1}
+            className="min-h-11 rounded-lg border border-gray-200 bg-white px-4 font-bold disabled:opacity-50"
+          >
+            Précédent
+          </button>
+          <span className="text-sm font-semibold text-gray-500">
+            Page {page} sur {pagination.pages}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setPage((current) => Math.min(pagination.pages, current + 1));
+            }}
+            disabled={loading || page >= pagination.pages}
+            className="min-h-11 rounded-lg border border-gray-200 bg-white px-4 font-bold disabled:opacity-50"
+          >
+            Suivant
+          </button>
+        </nav>
+      )}
 
       {editTarget && (
         <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-0 sm:items-center sm:p-4">

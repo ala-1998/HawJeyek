@@ -1,3 +1,4 @@
+import { getToken } from 'firebase/messaging';
 import { apiClient } from '../api/client';
 import {
   firebaseConfig,
@@ -71,10 +72,7 @@ async function getCurrentFcmToken(): Promise<string | null> {
     `/firebase-messaging-sw.js?config=${workerConfig}`,
     { scope: '/firebase-cloud-messaging-push-scope/' },
   );
-  const [{ getToken }, messaging] = await Promise.all([
-    import('firebase/messaging'),
-    getFirebaseMessaging(),
-  ]);
+  const messaging = await getFirebaseMessaging();
   const token = await getToken(messaging, {
     vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
     serviceWorkerRegistration,

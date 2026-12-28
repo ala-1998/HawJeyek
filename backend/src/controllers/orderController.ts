@@ -33,6 +33,10 @@ import {
   notifyCustomerReviewRequest,
   sendPushNotification,
 } from '../services/notificationService';
+import {
+  createPaginationMetadata,
+  parsePagination,
+} from '../utils/pagination';
 
 // ---------- Helpers ----------
 
@@ -1145,6 +1149,10 @@ export const listOrders = async (
           $nin: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
         },
       });
+    } else if (status === 'history' && user.role === 'client') {
+      conditions.push({
+        status: { $in: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+      });
     } else if (
       status &&
       Object.values(OrderStatus).includes(status as OrderStatus)
@@ -1153,13 +1161,22 @@ export const listOrders = async (
     }
 
     const filter = conditions.length === 0 ? {} : { $and: conditions };
-
-    const orders = await Order.find(filter)
-      .populate('storeId', 'name image address location phone type')
-      .populate('customerId', 'name phone avatar')
-      .populate('courierId', 'name phone avatar')
-      .sort({ createdAt: -1 })
-      .limit(100);
+    const requestedPagination = parsePagination(req.query.page, req.query.limit);
+    const hasPageQuery = req.query.page !== undefined || req.query.limit !== undefined;
+    const pagination =
+      user.role === 'client' || hasPageQuery
+        ? requestedPagination
+        : { page: 1, limit: 100 };
+    const [orders, total] = await Promise.all([
+      Order.find(filter)
+        .populate('storeId', 'name image address location phone type')
+        .populate('customerId', 'name phone avatar')
+        .populate('courierId', 'name phone avatar')
+        .sort({ createdAt: -1 })
+        .skip((pagination.page - 1) * pagination.limit)
+        .limit(pagination.limit),
+      Order.countDocuments(filter),
+    ]);
 
     const cancellableStatuses = new Set([
       OrderStatus.CREATED,
@@ -1215,6 +1232,11 @@ export const listOrders = async (
       success: true,
       count: orders.length,
       data: orderData,
+      pagination: createPaginationMetadata(
+        pagination.page,
+        pagination.limit,
+        total,
+      ),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';

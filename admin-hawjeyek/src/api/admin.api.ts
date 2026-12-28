@@ -21,10 +21,32 @@ export async function fetchUsers(params?: {
   role?: string;
   search?: string;
 }): Promise<User[]> {
-  const { data } = await apiClient.get<{ data: User[] }>('/admin/users', {
+  const firstPage = await fetchUsersPage({ ...params, page: 1, limit: 50 });
+  if (firstPage.pagination.pages < 2) return firstPage.data;
+  const secondPage = await fetchUsersPage({ ...params, page: 2, limit: 50 });
+  return [...firstPage.data, ...secondPage.data];
+}
+
+export interface PaginatedUsers {
+  data: User[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
+export async function fetchUsersPage(params?: {
+  role?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<PaginatedUsers> {
+  const { data } = await apiClient.get<PaginatedUsers>('/admin/users', {
     params,
   });
-  return data.data;
+  return data;
 }
 
 export async function deleteUser(id: string): Promise<void> {
@@ -163,8 +185,37 @@ export async function deleteAdminStoreMenuItem(
 export async function fetchOrders(params?: {
   status?: string;
 }): Promise<Order[]> {
-  const { data } = await apiClient.get<{ data: Order[] }>('/admin/orders', {
+  const firstPage = await fetchOrdersPage({ ...params, page: 1, limit: 50 });
+  const remainingPages = await Promise.all(
+    Array.from(
+      { length: Math.min(3, Math.max(0, firstPage.pagination.pages - 1)) },
+      (_, index) =>
+        fetchOrdersPage({ ...params, page: index + 2, limit: 50 }),
+    ),
+  );
+  return [
+    ...firstPage.data,
+    ...remainingPages.flatMap((result) => result.data),
+  ];
+}
+
+export interface PaginatedOrders {
+  data: Order[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
+export async function fetchOrdersPage(params?: {
+  status?: string;
+  page?: number;
+  limit?: number;
+}): Promise<PaginatedOrders> {
+  const { data } = await apiClient.get<PaginatedOrders>('/admin/orders', {
     params,
   });
-  return data.data;
+  return data;
 }

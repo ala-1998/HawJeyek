@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { fetchClientOrders } from '../api/order.api';
+import { fetchClientOrdersPage } from '../api/order.api';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
 import { useTranslation } from 'react-i18next';
@@ -108,14 +108,9 @@ export default function BottomNavBar() {
     let hasReportedError = false;
     const refreshActiveOrders = async () => {
       try {
-        const orders = await fetchClientOrders();
+        const result = await fetchClientOrdersPage(1, 1, 'active');
         if (isMounted) {
-          setActiveOrderCount(
-            orders.filter(
-              (order) =>
-                order.status !== 'DELIVERED' && order.status !== 'CANCELLED',
-            ).length,
-          );
+          setActiveOrderCount(result.pagination.total);
           hasReportedError = false;
         }
       } catch (error) {

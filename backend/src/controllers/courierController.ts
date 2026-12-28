@@ -5,6 +5,10 @@ import { User } from '../models/User';
 import { Order, OrderStatus } from '../models/Order';
 import { logger } from '../utils/logger';
 import {
+  createPaginationMetadata,
+  parsePagination,
+} from '../utils/pagination';
+import {
   OnDemandDelivery,
   OnDemandDeliveryStatus,
 } from '../models/OnDemandDelivery';
@@ -512,6 +516,7 @@ export const getCourierHistory = async (
     }
 
     const { period } = req.query as { period?: string };
+    const pagination = parsePagination(req.query.page, req.query.limit);
     const courierId = new Types.ObjectId(user.id);
     const now = new Date();
 
@@ -606,15 +611,25 @@ export const getCourierHistory = async (
       (sum, delivery) => sum + delivery.deliveryFee,
       0,
     );
+    const total = deliveries.length;
+    const pagedDeliveries = deliveries.slice(
+      (pagination.page - 1) * pagination.limit,
+      pagination.page * pagination.limit,
+    );
 
     res.json({
       success: true,
-      data: {
+      data: pagedDeliveries,
+      summary: {
         period: period ?? 'today',
-        count: deliveries.length,
+        count: total,
         totalEarnings: Math.round(totalEarnings * 100) / 100,
-        deliveries,
       },
+      pagination: createPaginationMetadata(
+        pagination.page,
+        pagination.limit,
+        total,
+      ),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erreur serveur';
