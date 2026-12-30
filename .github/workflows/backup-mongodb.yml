@@ -1,0 +1,70 @@
+name: Daily MongoDB backup
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install MongoDB Database Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl gnupg
+          curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc |
+            sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo "deb [ arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME")/mongodb-org/8.0 multiverse" |
+            sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+          sudo apt-get update
+          sudo apt-get install -y mongodb-database-tools
+
+      - name: Back up hawjeyk
+        working-directory: backend
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+        run: npx tsx scripts/backup-mongodb.ts
+
+      - name: Encrypt backup artifact
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          test -n "$BACKUP_ENCRYPTION_PASSPHRASE" || {
+            echo "BACKUP_ENCRYPTION_PASSPHRASE is required" >&2
+            exit 1
+          }
+          tar -czf "$RUNNER_TEMP/hawjeyk-backup.tar.gz" -C backend/backups .
+          printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" > "$RUNNER_TEMP/backup-passphrase"
+          chmod 600 "$RUNNER_TEMP/backup-passphrase"
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-file "$RUNNER_TEMP/backup-passphrase" \
+            --symmetric --cipher-algo AES256 \
+            --output "backend/backups/hawjeyk-backup-${{ github.run_id }}.tar.gz.gpg" \
+            "$RUNNER_TEMP/hawjeyk-backup.tar.gz"
+
+      - name: Store backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hawjeyk-mongodb-backup-${{ github.run_id }}
+          path: backend/backups/*.tar.gz.gpg
+          if-no-files-found: error
+          retention-days: 30

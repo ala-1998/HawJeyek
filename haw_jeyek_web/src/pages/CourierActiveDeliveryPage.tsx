@@ -1,7 +1,7 @@
 // RTL-ready: logical properties migrated
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   emitCourierLocationUpdate,
   fetchActiveCourierOrder,
@@ -125,11 +125,13 @@ function getDirectionsUrl(lat: number, lng: number): string {
 
 export default function CourierActiveDeliveryPage() {
   const navigate = useNavigate();
+  const { orderId } = useParams<{ orderId: string }>();
   const token = useAuthStore((state) => state.token);
   const showToast = useToastStore((state) => state.show);
   const [order, setOrder] = useState<CourierOrder | null>(null);
   const [activeOrders, setActiveOrders] = useState<CourierOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadedOrderId, setLoadedOrderId] = useState<string | undefined>();
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState('');
   const [socketError, setSocketError] = useState('');
@@ -143,6 +145,7 @@ export default function CourierActiveDeliveryPage() {
   const joinedOrderIdRef = useRef<string | null>(null);
   const hasGeolocation =
     typeof navigator !== 'undefined' && Boolean(navigator.geolocation);
+  const isLoading = loading || loadedOrderId !== orderId;
 
   function shareCurrentPosition() {
     if (!order || order.status === 'DELIVERED') return;
@@ -243,21 +246,32 @@ export default function CourierActiveDeliveryPage() {
     ])
       .then(([activeOrder, activeOrderList]) => {
         if (!active) return;
-        setOrder(activeOrder);
+        const selectedOrder = orderId
+          ? activeOrderList.find((item) => item._id === orderId) ??
+            (activeOrder?._id === orderId ? activeOrder : null)
+          : activeOrder ?? activeOrderList[0] ?? null;
+        setOrder(selectedOrder);
         setActiveOrders(activeOrderList);
-        setError('');
+        if (orderId && !selectedOrder) {
+          setError('Cette course n’est plus active ou n’est pas disponible.');
+        } else {
+          setError('');
+        }
       })
       .catch((loadError: unknown) => {
         if (active) setError(getErrorMessage(loadError));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setLoadedOrderId(orderId);
+          setLoading(false);
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, [orderId, refreshKey]);
 
   useEffect(() => {
     if (!token) return;
@@ -282,6 +296,19 @@ export default function CourierActiveDeliveryPage() {
       setOrder((current) =>
         current ? { ...current, status: event.status } : current,
       );
+      if (event.status === 'DELIVERED' || event.status === 'CANCELLED') {
+        setActiveOrders((current) =>
+          current.filter((item) => item._id !== event.orderId),
+        );
+      } else {
+        setActiveOrders((current) =>
+          current.map((item) =>
+            item._id === event.orderId
+              ? { ...item, status: event.status }
+              : item,
+          ),
+        );
+      }
     };
     const handleCourierPosition = (event: CourierPositionEvent) => {
       if (event.orderId !== activeOrderIdRef.current) return;
@@ -415,6 +442,13 @@ export default function CourierActiveDeliveryPage() {
       setOrder((current) =>
         current ? { ...current, status: action.status } : current,
       );
+      setActiveOrders((current) =>
+        current.map((item) =>
+          item._id === order._id
+            ? { ...item, status: action.status }
+            : item,
+        ),
+      );
       showToast('Étape de livraison mise à jour.');
     } catch (statusError: unknown) {
       const message = getErrorMessage(statusError);
@@ -458,6 +492,14 @@ export default function CourierActiveDeliveryPage() {
               : item,
           ),
         );
+        setOrder((current) =>
+          current?._id === cardOrder._id
+            ? { ...current, status: action.status }
+            : current,
+        );
+      }
+      if (action.status === 'DELIVERED' && order?._id === cardOrder._id) {
+        navigate('/courier', { replace: true });
       }
     } catch (statusError: unknown) {
       setError(getErrorMessage(statusError));
@@ -488,7 +530,7 @@ export default function CourierActiveDeliveryPage() {
           </Link>
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-black">Course en cours</h1>
-            {order && (
+            {!isLoading && order && (
               <p className="truncate text-xs font-semibold text-text-secondary">
                 Réf. {order.reference}
               </p>
@@ -497,11 +539,11 @@ export default function CourierActiveDeliveryPage() {
           <button
             type="button"
             onClick={retry}
-            disabled={loading}
+            disabled={isLoading}
             aria-label="Actualiser la course"
             className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white shadow-sm disabled:opacity-50"
           >
-            <span className={loading ? 'animate-spin' : ''} aria-hidden="true">
+            <span className={isLoading ? 'animate-spin' : ''} aria-hidden="true">
               ↻
             </span>
           </button>
@@ -532,23 +574,40 @@ export default function CourierActiveDeliveryPage() {
                       {cardOrder.deliveryFee.toFixed(2)} DT
                     </span>
                   </div>
-                  {action && (
+                  <div
+                    className={`mt-3 grid gap-2 ${
+                      action ? 'grid-cols-2' : 'grid-cols-1'
+                    }`}
+                  >
                     <button
                       type="button"
-                      onClick={() => void advanceActiveOrder(cardOrder)}
-                      disabled={busy}
-                      className="mt-3 min-h-11 w-full rounded-xl bg-ink-black px-4 py-2.5 text-xs font-black text-brand-yellow disabled:opacity-60"
+                      onClick={() =>
+                        navigate(`/courier/active/${cardOrder._id}`)
+                      }
+                      className="min-h-11 rounded-xl border border-surface px-3 py-2.5 text-xs font-black"
                     >
-                      {busy ? 'Mise à jour...' : action.label}
+                      Ouvrir
                     </button>
-                  )}
+                    {action && (
+                      <button
+                        type="button"
+                        onClick={() => void advanceActiveOrder(cardOrder)}
+                        disabled={busy}
+                        className="min-h-11 rounded-xl bg-ink-black px-3 py-2.5 text-xs font-black text-brand-yellow disabled:opacity-60"
+                      >
+                        {busy ? 'Mise à jour...' : action.label}
+                      </button>
+                    )}
+                  </div>
                 </article>
               );
             })}
           </section>
         )}
 
-        {order && !['DELIVERED', 'CANCELLED'].includes(order.status) && (
+        {!isLoading &&
+          order &&
+          !['DELIVERED', 'CANCELLED'].includes(order.status) && (
           <div className="mt-4">
             <ChatLauncher
               conversationType="order"
@@ -559,7 +618,7 @@ export default function CourierActiveDeliveryPage() {
           </div>
         )}
 
-        {loading && !order ? (
+        {isLoading ? (
           <div className="grid min-h-[65vh] place-items-center">
             <span
               className="h-9 w-9 animate-spin rounded-full border-[3px] border-brand-yellow border-t-brand-dark"

@@ -8,6 +8,7 @@ backend/build/
 backend/logs/
 backend/*.log
 backend/uploads/
+backend/backups/
 backend/coverage/
 
 # ============ FRONTEND (React/Vite) ============

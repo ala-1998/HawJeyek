@@ -10,11 +10,10 @@ import {
 import { useNavigate } from 'react-router-dom';
 import {
   fetchActiveCourierOnDemandDelivery,
-  fetchActiveCourierOrder,
+  fetchActiveCourierOrders,
   fetchCourierEarnings,
   fetchCourierStats,
   setCourierAvailability,
-  updateCourierOrderStatus,
   type CourierOrder,
   type CourierEarnings,
   type CourierOnDemandAssignment,
@@ -47,6 +46,19 @@ function formatPrice(price: number): string {
   return `${price.toFixed(2)} DT`;
 }
 
+function getOrderStatusLabel(status: string): string {
+  return (
+    {
+      DRIVER_ACCEPTED: 'En route vers le restaurant',
+      ACCEPTED_BY_RESTAURANT: 'Le restaurant prépare la commande',
+      ARRIVED_AT_STORE: 'Au restaurant — commande à récupérer',
+      PICKED_UP: 'Commande récupérée — en livraison',
+      DELIVERED: 'Livraison terminée',
+      CANCELLED: 'Course annulée',
+    }[status] ?? status
+  );
+}
+
 export default function CourierDashboard() {
   const navigate = useNavigate();
   const token = useAuthStore((state) => state.token);
@@ -55,18 +67,16 @@ export default function CourierDashboard() {
 
   const [stats, setStats] = useState<CourierStats | null>(null);
   const [earnings, setEarnings] = useState<CourierEarnings | null>(null);
-  const [activeOrder, setActiveOrder] = useState<CourierOrder | null>(null);
+  const [activeOrders, setActiveOrders] = useState<CourierOrder[]>([]);
   const [activeOnDemand, setActiveOnDemand] =
     useState<CourierOnDemandAssignment | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [error, setError] = useState('');
   const [socketError, setSocketError] = useState('');
   const socketRef = useRef<OrderSocket | null>(null);
-  const activeOrderIdRef = useRef<string | null>(null);
-  const hasRedirectedToActiveOrder = useRef(false);
+  const activeOrderIdsRef = useRef<string[]>([]);
   const {
     startRingtone,
     stopRingtone,
@@ -74,21 +84,6 @@ export default function CourierDashboard() {
     soundEnabled,
     soundBlocked,
   } = usePersistentRingtone();
-
-  useEffect(() => {
-    if (loading) return;
-    if (!activeOrder && !activeOnDemand) {
-      hasRedirectedToActiveOrder.current = false;
-      return;
-    }
-    if (hasRedirectedToActiveOrder.current) return;
-
-    hasRedirectedToActiveOrder.current = true;
-    navigate(
-      activeOrder ? '/courier/active' : '/courier/active/on-demand',
-      { replace: true },
-    );
-  }, [activeOrder, activeOnDemand, loading, navigate]);
 
   const joinActiveOrderRoom = useCallback(
     (socket: OrderSocket, orderId: string) => {
@@ -101,10 +96,12 @@ export default function CourierDashboard() {
         }
 
         if (response.order?.status) {
-          setActiveOrder((current) =>
-            current?._id === orderId
-              ? { ...current, status: response.order!.status }
-              : current,
+          setActiveOrders((current) =>
+            current.map((order) =>
+              order._id === orderId
+                ? { ...order, status: response.order!.status }
+                : order,
+            ),
           );
         }
         setSocketError('');
@@ -120,16 +117,32 @@ export default function CourierDashboard() {
     socketRef.current = socket;
 
     const handleConnect = () => {
-      const activeOrderId = activeOrderIdRef.current;
-      if (activeOrderId) {
+      for (const activeOrderId of activeOrderIdsRef.current) {
         joinActiveOrderRoom(socket, activeOrderId);
       }
     };
 
     const handleOrderStatus = (event: OrderStatusEvent) => {
-      if (event.orderId !== activeOrderIdRef.current) return;
-      setActiveOrder((current) =>
-        current ? { ...current, status: event.status } : current,
+      if (!activeOrderIdsRef.current.includes(event.orderId)) return;
+      if (event.status === 'DELIVERED' || event.status === 'CANCELLED') {
+        const socket = socketRef.current;
+        if (socket?.connected) {
+          socket.emit('leave_order_room', { orderId: event.orderId });
+        }
+        activeOrderIdsRef.current = activeOrderIdsRef.current.filter(
+          (orderId) => orderId !== event.orderId,
+        );
+        setActiveOrders((current) =>
+          current.filter((order) => order._id !== event.orderId),
+        );
+        return;
+      }
+      setActiveOrders((current) =>
+        current.map((order) =>
+          order._id === event.orderId
+            ? { ...order, status: event.status }
+            : order,
+        ),
       );
     };
     const handleOnDemandUpdate = () => {
@@ -183,8 +196,8 @@ export default function CourierDashboard() {
       socket.off('order_taken', handleOrderTaken);
       socket.off('onDemand:offerAccepted', handleOnDemandUpdate);
       socket.off('onDemand:statusChanged', handleOnDemandUpdate);
-      const activeOrderId = activeOrderIdRef.current;
-      if (activeOrderId && socket.connected) {
+      for (const activeOrderId of activeOrderIdsRef.current) {
+        if (!socket.connected) break;
         socket.emit('leave_order_room', { orderId: activeOrderId });
       }
       socketRef.current = null;
@@ -197,22 +210,32 @@ export default function CourierDashboard() {
     Promise.all([
       fetchCourierStats(),
       fetchCourierEarnings(),
-      fetchActiveCourierOrder(),
+      fetchActiveCourierOrders(),
       fetchActiveCourierOnDemandDelivery(),
     ])
-      .then(([nextStats, nextEarnings, nextOrder, nextOnDemand]) => {
+      .then(([nextStats, nextEarnings, nextOrders, nextOnDemand]) => {
         if (!active) return;
 
         setStats(nextStats);
         setEarnings(nextEarnings);
-        setActiveOrder(nextOrder);
+        setActiveOrders(nextOrders);
         setActiveOnDemand(nextOnDemand);
-        activeOrderIdRef.current = nextOrder?._id ?? null;
-
-        if (nextOrder) {
-          const socket = socketRef.current;
-          if (socket) {
-            joinActiveOrderRoom(socket, nextOrder._id);
+        const nextOrderIds = nextOrders.map((order) => order._id);
+        const socket = socketRef.current;
+        if (socket) {
+          for (const previousOrderId of activeOrderIdsRef.current) {
+            if (
+              !nextOrderIds.includes(previousOrderId) &&
+              socket.connected
+            ) {
+              socket.emit('leave_order_room', { orderId: previousOrderId });
+            }
+          }
+        }
+        activeOrderIdsRef.current = nextOrderIds;
+        if (socket) {
+          for (const order of nextOrders) {
+            joinActiveOrderRoom(socket, order._id);
           }
         }
         setError('');
@@ -288,93 +311,6 @@ export default function CourierDashboard() {
       setAvailabilityBusy(false);
     }
   }
-
-  async function handleStatusAdvance() {
-    if (!activeOrder || busyOrderId) return;
-    const nextStatus =
-      activeOrder.status === 'ACCEPTED_BY_RESTAURANT'
-        ? 'ARRIVED_AT_STORE'
-        : activeOrder.status === 'ARRIVED_AT_STORE'
-          ? 'PICKED_UP'
-          : activeOrder.status === 'PICKED_UP'
-            ? 'DELIVERED'
-            : null;
-
-    if (!nextStatus) return;
-
-    const previousStatus = activeOrder.status;
-    setActiveOrder((current) =>
-      current ? { ...current, status: nextStatus } : current,
-    );
-    setBusyOrderId(activeOrder._id);
-    setError('');
-    try {
-      await updateCourierOrderStatus(activeOrder._id, nextStatus);
-      showToast(
-        nextStatus === 'DELIVERED'
-          ? 'Livraison terminée !'
-          : 'Étape de livraison mise à jour.',
-      );
-    } catch (statusError: unknown) {
-      const message = getErrorMessage(statusError);
-      setActiveOrder((current) =>
-        current ? { ...current, status: previousStatus } : current,
-      );
-      setError(message);
-      showToast(message, 'error');
-      setBusyOrderId(null);
-      return;
-    }
-
-    if (nextStatus === 'DELIVERED') {
-      try {
-        const [nextStats, nextEarnings, nextOrder, nextOnDemand] = await Promise.all([
-          fetchCourierStats(),
-          fetchCourierEarnings(),
-          fetchActiveCourierOrder(),
-          fetchActiveCourierOnDemandDelivery(),
-        ]);
-        setStats(nextStats);
-        setEarnings(nextEarnings);
-        setActiveOrder(nextOrder);
-        setActiveOnDemand(nextOnDemand);
-        activeOrderIdRef.current = nextOrder?._id ?? null;
-      } catch (refreshError: unknown) {
-        const message = getErrorMessage(refreshError);
-        setError(message);
-        showToast(message, 'error');
-      }
-    }
-    setBusyOrderId(null);
-  }
-
-  const orderStatusLabel = activeOrder
-    ? {
-        DRIVER_ACCEPTED: 'En route vers le restaurant',
-        ACCEPTED_BY_RESTAURANT: 'Le restaurant prépare la commande',
-        ARRIVED_AT_STORE: 'Au restaurant — commande à récupérer',
-        PICKED_UP: 'Commande récupérée — en livraison',
-        DELIVERED: 'Livraison terminée',
-      }[activeOrder.status] ?? activeOrder.status
-    : '';
-
-  const orderActionLabel = activeOrder
-    ? {
-        ACCEPTED_BY_RESTAURANT: 'Je suis arrivé au restaurant',
-        ARRIVED_AT_STORE: 'Marquer comme récupérée',
-        PICKED_UP: 'Marquer comme livrée',
-      }[activeOrder.status]
-    : undefined;
-
-  const activeStep = activeOrder
-    ? activeOrder.status === 'ARRIVED_AT_STORE'
-      ? 1
-      : activeOrder.status === 'PICKED_UP'
-        ? 2
-        : activeOrder.status === 'DELIVERED'
-          ? 3
-          : 0
-    : -1;
 
   return (
     <main className="min-h-screen bg-bg px-5 pb-8 pt-3 text-ink-black">
@@ -526,134 +462,76 @@ export default function CourierDashboard() {
               </>
             )}
 
-            {activeOrder && (
-              <section className="mt-5" aria-labelledby="active-order-title">
-                <div className="rounded-[24px] bg-gradient-to-br from-brand-yellow via-brand-orange to-brand-dark p-[18px] shadow-[0_6px_20px_rgba(255,193,7,0.35)]">
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-black/15">
-                      <DashboardIcon
-                        name="delivery"
-                        className="h-[22px] w-[22px]"
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h2
-                        id="active-order-title"
-                        className="text-base font-black"
-                      >
-                        Course en cours
-                      </h2>
-                      <p className="text-xs font-semibold text-black/60">
-                        {orderStatusLabel}
-                      </p>
-                    </div>
-                    <span className="max-w-[40%] truncate text-xs font-black">
-                      {activeOrder.reference}
-                    </span>
-                  </div>
-                  <div className="mt-4 flex items-start gap-2.5 text-sm">
-                    <DashboardIcon
-                      name="store"
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                    />
-                    <span className="min-w-0 flex-1 font-semibold">
-                      {activeOrder.storeId?.name ?? 'Restaurant'}
-                      {activeOrder.storeId?.address
-                        ? ` · ${activeOrder.storeId.address}`
-                        : ''}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-start gap-2.5 text-sm">
-                    <DashboardIcon
-                      name="location"
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                    />
-                    <span className="min-w-0 flex-1 font-semibold">
-                      {activeOrder.deliveryAddress.address}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs font-bold">
-                    <span>Commande · {formatPrice(activeOrder.total)}</span>
-                    <span>Gain · {formatPrice(activeOrder.deliveryFee)}</span>
-                  </div>
-                  {activeOrder.status === 'DRIVER_ACCEPTED' && (
-                    <p className="mt-3 rounded-xl bg-white/40 p-3 text-xs font-bold">
-                      Le restaurant prépare la commande. Vous pourrez avancer
-                      dès sa confirmation.
-                    </p>
-                  )}
-                  {orderActionLabel && (
-                    <button
-                      type="button"
-                      onClick={() => void handleStatusAdvance()}
-                      disabled={busyOrderId === activeOrder._id}
-                      className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-ink-black px-4 font-black text-brand-yellow disabled:cursor-wait disabled:opacity-60"
+            {activeOrders.length > 0 && (
+              <section className="mt-5" aria-labelledby="active-orders-title">
+                <h2
+                  id="active-orders-title"
+                  className="text-[15px] font-black"
+                >
+                  {activeOrders.length} course
+                  {activeOrders.length > 1 ? 's' : ''} active
+                  {activeOrders.length > 1 ? 's' : ''}
+                </h2>
+                <div className="mt-3 space-y-3">
+                  {activeOrders.map((order) => (
+                    <article
+                      key={order._id}
+                      className="rounded-[20px] bg-white p-4 shadow-sm"
                     >
-                      {busyOrderId === activeOrder._id
-                        ? 'Mise à jour...'
-                        : orderActionLabel}
-                      <DashboardIcon
-                        name="arrow"
-                        className="rtl-mirror h-5 w-5 text-brand-yellow"
-                      />
-                    </button>
-                  )}
-                </div>
-
-                <div className="mt-3 rounded-[18px] bg-white p-4">
-                  <div className="flex items-start">
-                    {(
-                      [
-                      ['Resto', 'store'],
-                      ['Récupérer', 'bag'],
-                      ['Livrer', 'delivery'],
-                      ['Fait', 'check'],
-                      ] as Array<[string, DashboardIconName]>
-                    ).map(([label, icon], index) => {
-                      const done = index <= activeStep;
-                      const current = index === activeStep;
-                      return (
-                        <div
-                          key={label}
-                          className="relative flex min-w-0 flex-1 flex-col items-center"
-                        >
-                          {index > 0 && (
-                            <span
-                              className={`absolute end-1/2 top-[18px] h-0.5 w-full ${
-                                index <= activeStep
-                                  ? 'bg-brand-dark'
-                                  : 'bg-gray-200'
-                              }`}
-                            />
-                          )}
-                          <span
-                            className={`relative z-10 grid h-9 w-9 place-items-center rounded-full ${
-                              current
-                                ? 'bg-gradient-to-br from-brand-yellow via-brand-orange to-brand-dark text-ink-black shadow-[0_6px_20px_rgba(255,193,7,0.35)]'
-                                : done
-                                  ? 'bg-brand-dark text-white'
-                                  : 'bg-surface text-text-tertiary'
-                            }`}
-                          >
-                            <DashboardIcon
-                              name={icon}
-                              className="h-4 w-4"
-                            />
-                          </span>
-                          <span
-                            className={`mt-1.5 text-center text-[10px] ${
-                              current
-                                ? 'font-black text-brand-dark'
-                                : 'font-semibold text-text-secondary'
-                            }`}
-                          >
-                            {label}
-                          </span>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-text-secondary">
+                            Réf. {order.reference}
+                          </p>
+                          <h3 className="mt-1 truncate text-sm font-black">
+                            {order.storeId?.name ?? 'Restaurant'}
+                          </h3>
+                          <p className="mt-0.5 text-xs font-semibold text-text-secondary">
+                            Client : {order.customerId?.name ?? 'Client'}
+                          </p>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <span className="shrink-0 rounded-full bg-brand-yellow/20 px-2.5 py-1.5 text-[10px] font-black text-brand-dark">
+                          {order.etaMinutes > 0
+                            ? `~${order.etaMinutes} min`
+                            : 'Temps estimé indisponible'}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs font-bold text-brand-dark">
+                        {getOrderStatusLabel(order.status)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/courier/active/${order._id}`)
+                        }
+                        className="mt-3 min-h-11 w-full rounded-xl bg-ink-black px-4 py-2.5 text-xs font-black text-brand-yellow"
+                      >
+                        Ouvrir
+                      </button>
+                    </article>
+                  ))}
                 </div>
+              </section>
+            )}
+
+            {activeOnDemand && (
+              <section className="mt-5 rounded-[20px] bg-white p-4 shadow-sm">
+                <p className="text-xs font-black text-text-secondary">
+                  Course à la demande · {activeOnDemand.reference}
+                </p>
+                <p className="mt-1 text-sm font-black">
+                  {activeOnDemand.customerId.name}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-text-secondary">
+                  {getOrderStatusLabel(activeOnDemand.status)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/courier/active/on-demand')}
+                  className="mt-3 min-h-11 w-full rounded-xl bg-ink-black px-4 py-2.5 text-xs font-black text-brand-yellow"
+                >
+                  Ouvrir la course à la demande
+                </button>
               </section>
             )}
 

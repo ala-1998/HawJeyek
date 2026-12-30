@@ -336,6 +336,14 @@ export default function App() {
             }
           />
           <Route
+            path="/courier/active/:orderId"
+            element={
+              <RoleRoute allowedRoles={['courier']}>
+                <CourierActiveDeliveryPage />
+              </RoleRoute>
+            }
+          />
+          <Route
             path="/courier/active/on-demand"
             element={
               <RoleRoute allowedRoles={['courier']}>
