@@ -105,6 +105,7 @@ export function usePersistentRingtone() {
   const startRingtone = useCallback(
     (options: RingtoneOptions) => {
       if (seenOrderIds.current.has(options.orderId)) return;
+      console.log('Ringtone start for', options.orderId);
       seenOrderIds.current.add(options.orderId);
       if (mountedRef.current) {
         setNewOrderBanner({

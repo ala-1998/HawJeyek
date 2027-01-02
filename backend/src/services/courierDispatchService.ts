@@ -13,6 +13,7 @@ interface AvailableCourier {
   fcmToken: string | null;
   socketIds: string[];
   activeCount: number;
+  maxActiveOrders: number;
   rating: number;
   createdAt: number;
 }
@@ -112,6 +113,7 @@ async function findAvailableCouriers(
           null,
         socketIds: Array.from(userSockets.get(courierId) ?? []),
         activeCount: activeCount + reservedCount,
+        maxActiveOrders,
         rating:
           (courier as unknown as { ratingAvg?: number }).ratingAvg ?? 0,
         createdAt:
@@ -280,9 +282,12 @@ export async function broadcastOrderToNearbyCouriers(
 
   for (const courier of [selected]) {
     // ✅ 1. Socket.io (si l'app est ouverte)
-    for (const socketId of courier.socketIds) {
-      io.to(socketId).emit('new_order_available', payload);
-      socketNotified++;
+    if (courier.socketIds.length > 0) {
+      io.to(`courier_${courier._id.toString()}`).emit(
+        'new_order_available',
+        payload,
+      );
+      socketNotified = courier.socketIds.length;
     }
 
     // ✅ 2. FCM (même si l'app est fermée)
@@ -314,7 +319,14 @@ export async function broadcastOrderToNearbyCouriers(
   }
 
   logger.info(
-    { orderId, socketNotified, pushNotified },
+    {
+      orderId,
+      courierId: selected._id.toString(),
+      activeCount: selected.activeCount,
+      maxActiveOrders: selected.maxActiveOrders,
+      socketNotified,
+      pushNotified,
+    },
     'Courier dispatch notifications sent',
   );
 

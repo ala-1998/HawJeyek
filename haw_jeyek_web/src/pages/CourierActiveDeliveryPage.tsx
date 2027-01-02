@@ -1,5 +1,6 @@
 // RTL-ready: logical properties migrated
 import axios from 'axios';
+import { onMessage } from 'firebase/messaging';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -11,13 +12,16 @@ import {
 } from '../api/courier.api';
 import {
   connectSocket,
+  type CourierOfferEvent,
   type CourierPositionEvent,
   type OrderSocket,
   type OrderStatusEvent,
 } from '../api/socket';
 import ChatLauncher from '../components/ChatLauncher';
+import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 import { useAuthStore } from '../store/auth.store';
 import { useToastStore } from '../store/toast.store';
+import { getFirebaseMessaging, isFirebaseConfigured } from '../utils/firebase';
 
 interface DeliveryAction {
   status: 'ARRIVED_AT_STORE' | 'PICKED_UP' | 'DELIVERED';
@@ -128,6 +132,8 @@ export default function CourierActiveDeliveryPage() {
   const { orderId } = useParams<{ orderId: string }>();
   const token = useAuthStore((state) => state.token);
   const showToast = useToastStore((state) => state.show);
+  const { startRingtone, stopRingtone, newOrderBanner } =
+    usePersistentRingtone();
   const [order, setOrder] = useState<CourierOrder | null>(null);
   const [activeOrders, setActiveOrders] = useState<CourierOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -276,6 +282,8 @@ export default function CourierActiveDeliveryPage() {
   useEffect(() => {
     if (!token) return;
 
+    let active = true;
+    let unsubscribeFcm: (() => void) | null = null;
     const socket = connectSocket(token);
     socketRef.current = socket;
 
@@ -291,6 +299,41 @@ export default function CourierActiveDeliveryPage() {
       joinedOrderIdRef.current = null;
       setSocketError('Connexion au suivi interrompue. Nouvelle tentative...');
     };
+    const handleNewOrder = (event: CourierOfferEvent) => {
+      startRingtone({
+        title: `Nouvelle commande ${event.reference}`,
+        body: `Chez ${event.storeName} — répondez rapidement.`,
+        orderId: event.orderId,
+      });
+    };
+    if (isFirebaseConfigured) {
+      void getFirebaseMessaging()
+        .then((messaging) => {
+          if (!active) return;
+          unsubscribeFcm = onMessage(messaging, ({ data }) => {
+            if (
+              data?.type !== 'new_order_available' ||
+              typeof data.orderId !== 'string' ||
+              !data.orderId
+            ) {
+              return;
+            }
+            startRingtone({
+              title: data.title ?? 'Nouvelle commande disponible',
+              body: data.body ?? 'Une nouvelle course attend votre réponse.',
+              orderId: data.orderId,
+            });
+          });
+        })
+        .catch((messagingError: unknown) => {
+          if (active) {
+            console.warn(
+              'FCM foreground notifications are unavailable.',
+              messagingError,
+            );
+          }
+        });
+    }
     const handleOrderStatus = (event: OrderStatusEvent) => {
       if (event.orderId !== activeOrderIdRef.current) return;
       setOrder((current) =>
@@ -325,16 +368,20 @@ export default function CourierActiveDeliveryPage() {
     socket.on('disconnect', handleDisconnect);
     socket.on('order_status', handleOrderStatus);
     socket.on('courier_position', handleCourierPosition);
+    socket.on('new_order_available', handleNewOrder);
 
     if (socket.connected) handleConnect();
     else socket.connect();
 
     return () => {
+      active = false;
+      unsubscribeFcm?.();
       socket.off('connect', handleConnect);
       socket.off('connect_error', handleConnectError);
       socket.off('disconnect', handleDisconnect);
       socket.off('order_status', handleOrderStatus);
       socket.off('courier_position', handleCourierPosition);
+      socket.off('new_order_available', handleNewOrder);
       const activeOrderId = activeOrderIdRef.current;
       if (activeOrderId && socket.connected) {
         socket.emit('leave_order_room', { orderId: activeOrderId });
@@ -342,7 +389,7 @@ export default function CourierActiveDeliveryPage() {
       joinedOrderIdRef.current = null;
       socketRef.current = null;
     };
-  }, [joinActiveOrderRoom, token]);
+  }, [joinActiveOrderRoom, startRingtone, token]);
 
   useEffect(() => {
     const orderId = order?._id ?? null;
@@ -520,6 +567,30 @@ export default function CourierActiveDeliveryPage() {
   return (
     <main className="min-h-screen bg-bg px-5 pb-8 pt-4 text-ink-black">
       <div className="mx-auto max-w-2xl">
+        {newOrderBanner && (
+          <div
+            className="mb-4 flex items-center gap-3 rounded-[16px] border border-brand-orange/30 bg-brand-yellow/20 p-4"
+            role="alert"
+          >
+            <span className="text-xl" aria-hidden="true">🔔</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold">{newOrderBanner.title}</p>
+              <p className="mt-0.5 text-xs font-semibold text-text-secondary">
+                {newOrderBanner.body}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                stopRingtone();
+                navigate('/courier/requests');
+              }}
+              className="min-h-10 shrink-0 rounded-xl bg-brand-yellow px-3 text-xs font-black"
+            >
+              Voir l’offre
+            </button>
+          </div>
+        )}
         <header className="flex items-center gap-3">
           <Link
             to="/courier"
