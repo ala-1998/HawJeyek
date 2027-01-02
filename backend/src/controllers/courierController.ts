@@ -153,6 +153,7 @@ export const getCourierStats = async (
       todayOnDemandAgg,
       totalOrderAgg,
       totalOnDemandAgg,
+      activeOrdersCount,
       me,
     ] = await Promise.all([
       Order.aggregate<DeliveryTotals>([
@@ -245,6 +246,17 @@ export const getCourierStats = async (
           },
         },
       ]),
+      Order.countDocuments({
+        courierId,
+        status: {
+          $in: [
+            OrderStatus.DRIVER_ACCEPTED,
+            OrderStatus.ACCEPTED_BY_RESTAURANT,
+            OrderStatus.ARRIVED_AT_STORE,
+            OrderStatus.PICKED_UP,
+          ],
+        },
+      }),
       User.findById(courierId).select(
         'ratingAvg ratingCount isAvailable currentOrderId activeOrderIds maxActiveOrders pendingEarnings totalPaidEarnings',
       ),
@@ -257,7 +269,10 @@ export const getCourierStats = async (
         currentOrderId: me?.currentOrderId ?? null,
         activeOrderIds: me?.activeOrderIds?.map((id) => id.toString()) ?? [],
         maxActiveOrders: me?.maxActiveOrders ?? 3,
-        activeCount: me?.activeOrderIds?.length ?? 0,
+        activeCount: Math.max(
+          activeOrdersCount,
+          me?.activeOrderIds?.length ?? 0,
+        ),
         ratingAvg: me?.ratingAvg ?? 0,
         ratingCount: me?.ratingCount ?? 0,
         pendingEarnings: me?.pendingEarnings ?? 0,
@@ -376,7 +391,7 @@ export const getPendingOffers = async (
       res.json({ success: true, data: null });
       return;
     }
-    const activeCount = await Order.countDocuments({
+    const activeOrdersCount = await Order.countDocuments({
       courierId,
       status: {
         $in: [
@@ -387,6 +402,10 @@ export const getPendingOffers = async (
         ],
       },
     });
+    const activeCount = Math.max(
+      activeOrdersCount,
+      me.activeOrderIds?.length ?? 0,
+    );
     if (activeCount >= (me.maxActiveOrders ?? 3)) {
       res.json({ success: true, data: null });
       return;

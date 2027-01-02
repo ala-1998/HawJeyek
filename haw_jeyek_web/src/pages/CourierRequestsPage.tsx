@@ -258,6 +258,8 @@ export default function CourierRequestsPage() {
   );
   const showToast = useToastStore((state) => state.show);
   const [available, setAvailable] = useState(false);
+  const [activeCount, setActiveCount] = useState(0);
+  const [maxActiveOrders, setMaxActiveOrders] = useState(3);
   const [deliveries, setDeliveries] = useState<CourierOnDemandDelivery[]>([]);
   const [submitted, setSubmitted] = useState<
     Array<{ delivery: CourierOnDemandDelivery; amount: number }>
@@ -303,6 +305,8 @@ export default function CourierRequestsPage() {
       : [[], null];
     return {
       isAvailable: stats.isAvailable,
+      activeCount: stats.activeCount,
+      maxActiveOrders: stats.maxActiveOrders,
       activeDelivery,
       deliveries: nextDeliveries,
       offer: nextOffer,
@@ -314,46 +318,57 @@ export default function CourierRequestsPage() {
   useEffect(() => {
     let active = true;
     fetchRequestData()
-      .then(({ isAvailable, activeDelivery, deliveries: nextDeliveries, offer }) => {
-        if (!active) return;
-        if (activeDelivery) {
-          navigate('/courier/active/on-demand', { replace: true });
-          return;
-        }
-        setAvailable(isAvailable);
-        setDeliveries(nextDeliveries);
-        if (offer && handledPendingOfferIdsRef.current.has(offer.orderId)) {
-          setRestaurantOffer(null);
-          setShowOrderSheet(false);
-        } else if (offer) {
-          startRingtone({
-            title: `Nouvelle course ${offer.reference}`,
-            body: `Chez ${offer.storeName} • ${offer.deliveryFee.toFixed(2)} DT`,
-            orderId: offer.orderId,
-          });
-          if (pendingOfferIdRef.current !== offer.orderId) {
-            pendingOfferIdRef.current = offer.orderId;
-            autoRejectAttemptedRef.current = null;
-            const deadline = Number.isFinite(offer.expiresAt)
-              ? offer.expiresAt
-              : Date.now() + 30_000;
-            setOfferDeadline(deadline);
-            setSecondsLeft(
-              Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
-            );
-            setSelectedEta(20);
+      .then(
+        ({
+          isAvailable,
+          activeCount: nextActiveCount,
+          maxActiveOrders: nextMaxActiveOrders,
+          activeDelivery,
+          deliveries: nextDeliveries,
+          offer,
+        }) => {
+          if (!active) return;
+          if (activeDelivery) {
+            navigate('/courier/active/on-demand', { replace: true });
+            return;
           }
-          setRestaurantOffer(offer);
-          setShowOrderSheet(true);
-        } else {
-          stopRingtone();
-          pendingOfferIdRef.current = null;
-          setRestaurantOffer(null);
-          setShowOrderSheet(false);
-          setOfferDeadline(null);
-        }
-        setError('');
-      })
+          setAvailable(isAvailable);
+          setActiveCount(nextActiveCount);
+          setMaxActiveOrders(nextMaxActiveOrders);
+          setDeliveries(nextDeliveries);
+          if (offer && handledPendingOfferIdsRef.current.has(offer.orderId)) {
+            setRestaurantOffer(null);
+            setShowOrderSheet(false);
+          } else if (offer) {
+            startRingtone({
+              title: `Nouvelle course ${offer.reference}`,
+              body: `Chez ${offer.storeName} • ${offer.deliveryFee.toFixed(2)} DT`,
+              orderId: offer.orderId,
+            });
+            if (pendingOfferIdRef.current !== offer.orderId) {
+              pendingOfferIdRef.current = offer.orderId;
+              autoRejectAttemptedRef.current = null;
+              const deadline = Number.isFinite(offer.expiresAt)
+                ? offer.expiresAt
+                : Date.now() + 30_000;
+              setOfferDeadline(deadline);
+              setSecondsLeft(
+                Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
+              );
+              setSelectedEta(20);
+            }
+            setRestaurantOffer(offer);
+            setShowOrderSheet(true);
+          } else {
+            stopRingtone();
+            pendingOfferIdRef.current = null;
+            setRestaurantOffer(null);
+            setShowOrderSheet(false);
+            setOfferDeadline(null);
+          }
+          setError('');
+        },
+      )
       .catch((loadError: unknown) => {
         if (active) setError(getErrorMessage(loadError));
       })
@@ -432,6 +447,12 @@ export default function CourierRequestsPage() {
   const handleRestaurantOffer = useCallback(
     async (accept: boolean, timedOut = false) => {
       if (!restaurantOffer || busyId) return;
+      if (accept && activeCount >= maxActiveOrders) {
+        const message = `Vous avez atteint la limite de ${maxActiveOrders} commandes actives.`;
+        setError(message);
+        showToast(message, 'error');
+        return;
+      }
       const offer = restaurantOffer;
       const orderId = offer.orderId;
       stopRingtone();
@@ -476,7 +497,15 @@ export default function CourierRequestsPage() {
         setBusyId(null);
       }
     },
-    [busyId, restaurantOffer, selectedEta, showToast, stopRingtone],
+    [
+      activeCount,
+      busyId,
+      maxActiveOrders,
+      restaurantOffer,
+      selectedEta,
+      showToast,
+      stopRingtone,
+    ],
   );
 
   useEffect(() => {
@@ -556,7 +585,12 @@ export default function CourierRequestsPage() {
   return (
     <main className="min-h-screen bg-bg text-ink-black">
       <header className="flex h-14 items-center justify-between bg-ink-black px-5 text-white">
-        <h1 className="text-lg font-black">Demandes disponibles</h1>
+        <div>
+          <h1 className="text-lg font-black">Demandes disponibles</h1>
+          <p className="text-xs font-semibold text-white/70">
+            {activeCount} / {maxActiveOrders} commandes actives
+          </p>
+        </div>
         <button
           type="button"
           onClick={refreshRequests}

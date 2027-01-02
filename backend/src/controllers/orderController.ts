@@ -909,7 +909,7 @@ export const acceptOrder = async (
       });
       return;
     }
-    const activeCount = await Order.countDocuments({
+    const activeOrdersCount = await Order.countDocuments({
       courierId,
       status: {
         $in: [
@@ -920,11 +920,15 @@ export const acceptOrder = async (
         ],
       },
     });
+    const activeCount = Math.max(
+      activeOrdersCount,
+      me.activeOrderIds?.length ?? 0,
+    );
     const maxActiveOrders = me.maxActiveOrders ?? 3;
     if (activeCount >= maxActiveOrders) {
       res.status(400).json({
         success: false,
-        message: `Limite atteinte : ${maxActiveOrders} commandes actives maximum.`,
+        message: `Vous avez atteint la limite de ${maxActiveOrders} commandes actives.`,
       });
       return;
     }

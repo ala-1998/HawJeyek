@@ -366,7 +366,33 @@ export const listAvailableForCourier = async (
   try {
     const user = currentUser(req);
     const courierId = requireObjectId(user.id);
-    await assertCourierAvailable(courierId);
+    const courierRecord = await User.findById(courierId).select(
+      'isAvailable activeOrderIds',
+    );
+    if (!courierRecord || !courierRecord.isAvailable) {
+      res.json({ success: true, count: 0, data: [] });
+      return;
+    }
+
+    const [activeOrdersCount, activeDelivery] = await Promise.all([
+      Order.countDocuments({
+        courierId,
+        status: { $in: activeOrderStatuses },
+      }),
+      OnDemandDelivery.exists({
+        courierId,
+        status: { $in: activeDeliveryStatuses },
+      }),
+    ]);
+    const activeCount = Math.max(
+      activeOrdersCount,
+      courierRecord.activeOrderIds?.length ?? 0,
+    );
+    if (activeDelivery || activeCount > 0) {
+      res.json({ success: true, count: 0, data: [] });
+      return;
+    }
+
     const [deliveries, offers, courier] = await Promise.all([
       OnDemandDelivery.find({
         status: {
