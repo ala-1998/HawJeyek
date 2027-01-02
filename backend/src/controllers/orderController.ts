@@ -33,6 +33,7 @@ import {
   notifyCustomerReviewRequest,
   sendPushNotification,
 } from '../services/notificationService';
+import { logger } from '../utils/logger';
 import {
   createPaginationMetadata,
   parsePagination,
@@ -517,6 +518,34 @@ export const createOrder = async (
     });
 
     const io = req.app.get('io');
+    if (store.type === 'restaurant' && store.ownerId) {
+      const merchantId = store.ownerId.toString();
+      const payload = {
+        orderId: order.id,
+        reference: order.reference,
+        storeId: store._id.toString(),
+        storeName: store.name,
+        total: order.total,
+        itemsCount: order.items.reduce((count, item) => count + item.quantity, 0),
+      };
+
+      if (io) {
+        io.to(`merchant_${merchantId}`).emit('new_order', payload);
+      }
+
+      void sendPushNotification(
+        store.ownerId,
+        'Nouvelle commande',
+        `La commande ${order.reference} attend votre confirmation.`,
+        { orderId: order.id, type: 'new_order', url: '/merchant' },
+      ).catch((error: unknown) => {
+        logger.error(
+          { err: error, merchantId, orderId: order.id },
+          'Merchant new order FCM send failed',
+        );
+      });
+    }
+
     if (io) {
       const userSockets = getUserSockets();
       broadcastOrderToNearbyCouriers(io, order.id, userSockets).catch(() => {});

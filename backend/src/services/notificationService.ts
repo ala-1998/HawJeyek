@@ -28,9 +28,16 @@ export async function sendToUser(
       ),
     ),
   ];
-  if (tokens.length === 0) return;
+  if (tokens.length === 0) {
+    logger.warn(
+      { userId: userId.toString() },
+      'FCM notification skipped: no token registered',
+    );
+    return;
+  }
 
   const invalidTokens: string[] = [];
+  let sentCount = 0;
   await Promise.all(
     tokens.map(async (token) => {
       try {
@@ -53,6 +60,7 @@ export async function sendToUser(
             },
           },
         });
+        sentCount++;
       } catch (error) {
         const code =
           typeof error === 'object' && error !== null && 'code' in error
@@ -73,6 +81,11 @@ export async function sendToUser(
         );
       }
     }),
+  );
+
+  logger.info(
+    { userId: userId.toString(), sent: sentCount },
+    `✅ Push FCM: ${sentCount}`,
   );
 
   if (invalidTokens.length > 0) {

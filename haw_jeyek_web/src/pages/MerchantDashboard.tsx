@@ -203,6 +203,7 @@ export default function MerchantDashboard() {
     enableSound,
     soundEnabled,
     soundBlocked,
+    newOrderBanner,
   } = usePersistentRingtone();
 
   const refreshDashboard = useCallback(() => {
@@ -296,10 +297,10 @@ export default function MerchantDashboard() {
   }, [orders]);
 
   useEffect(() => {
-    if (ordersByTab.confirmation.length === 0) {
+    if (!loading && ordersByTab.confirmation.length === 0) {
       stopRingtone();
     }
-  }, [ordersByTab.confirmation.length, stopRingtone]);
+  }, [loading, ordersByTab.confirmation.length, stopRingtone]);
 
   const tabs: Array<{ key: OrderTab; label: string; count: number }> = [
     {
@@ -417,6 +418,27 @@ export default function MerchantDashboard() {
           onStats={() => navigate('/merchant/stats')}
           onRefresh={refreshDashboard}
         />
+
+        {newOrderBanner && (
+          <div
+            className="mx-4 mt-3 flex items-center gap-3 rounded-[14px] border border-brand-orange/30 bg-brand-yellow/20 p-3"
+            role="alert"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold">{newOrderBanner.title}</p>
+              <p className="mt-0.5 text-xs font-semibold text-text-secondary">
+                {newOrderBanner.body}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={stopRingtone}
+              className="min-h-10 shrink-0 rounded-xl bg-brand-yellow px-3 text-xs font-black"
+            >
+              J’ai vu
+            </button>
+          </div>
+        )}
 
         <div className="px-5 pb-6">
           <OpenToggleCard

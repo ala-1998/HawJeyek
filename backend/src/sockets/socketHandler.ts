@@ -97,6 +97,7 @@ export function initSocketServer(httpServer: HttpServer): Server {
     }
     userSockets.get(user.id)!.add(socket.id);
     if (user.role === 'courier') socket.join('couriers');
+    if (user.role === 'merchant') socket.join(`merchant_${user.id}`);
 
     logger.info(
       { role: user.role, userId: user.id, socketId: socket.id },
