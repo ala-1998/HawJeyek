@@ -1,20 +1,51 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../store/auth.store';
-import { useToastStore } from '../store/toast.store';
-import Avatar from '../components/Avatar';
-import ImageUploader from '../components/ImageUploader';
+import {
+  fetchActiveCourierOnDemandDelivery,
+  fetchCourierStats,
+  setCourierAvailability,
+  type CourierStats,
+} from '../api/courier.api';
 import {
   fetchNotificationDiagnosticUser,
-  type NotificationDiagnosticUser,
   updateMyAvatar,
+  updateMyPhone,
 } from '../api/user.api';
-import { getFcmTokenAndRegister } from '../utils/notifications';
+import Avatar from '../components/Avatar';
+import ImageUploader from '../components/ImageUploader';
+import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
+import { useAuthStore } from '../store/auth.store';
+import { useCartStore } from '../store/cart.store';
+import { useToastStore } from '../store/toast.store';
+import { requestNotificationPermissionAndGetToken } from '../utils/notifications';
 import { isIOS, isSafariTab, isStandalone } from '../utils/platformDetect';
 import { showWebNotification } from '../utils/webNotification';
-import { usePersistentRingtone } from '../hooks/usePersistentRingtone';
 
-type ProfileIconName = 'person' | 'email' | 'phone' | 'bell' | 'language' | 'help' | 'logout';
+type ProfileIconName =
+  | 'back'
+  | 'camera'
+  | 'edit'
+  | 'person'
+  | 'email'
+  | 'phone'
+  | 'delivery'
+  | 'wallet'
+  | 'star'
+  | 'availability'
+  | 'requests'
+  | 'history'
+  | 'bell'
+  | 'language'
+  | 'help'
+  | 'logout'
+  | 'chevron';
 
 function ProfileIcon({
   name,
@@ -24,6 +55,18 @@ function ProfileIcon({
   className?: string;
 }) {
   const paths: Record<ProfileIconName, ReactNode> = {
+    back: <path d="m15 18-6-6 6-6" />,
+    camera: (
+      <>
+        <path d="M4 7h3l2-3h6l2 3h3v12H4z" />
+        <circle cx="12" cy="13" r="3.5" />
+      </>
+    ),
+    edit: (
+      <>
+        <path d="M13.5 6.5 17.5 10.5M4 20l4.5-1 10-10a2.8 2.8 0 0 0-4-4l-10 10z" />
+      </>
+    ),
     person: (
       <>
         <circle cx="12" cy="8" r="4" />
@@ -37,6 +80,40 @@ function ProfileIcon({
       </>
     ),
     phone: <path d="M7 3h10v18H7zM11 18h2" />,
+    delivery: (
+      <>
+        <path d="M2.5 5h12v11h-12zM14.5 9h4l3 4v3h-7V9Z" />
+        <circle cx="6.5" cy="18" r="2" />
+        <circle cx="18" cy="18" r="2" />
+      </>
+    ),
+    wallet: (
+      <>
+        <rect x="3" y="5" width="18" height="15" rx="2" />
+        <path d="M3 9h18m-5 5h2" />
+      </>
+    ),
+    star: (
+      <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />
+    ),
+    availability: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </>
+    ),
+    requests: (
+      <>
+        <rect x="4" y="4" width="16" height="17" rx="2" />
+        <path d="M8 9h8m-8 4h8m-8 4h5M9 2v4m6-4v4" />
+      </>
+    ),
+    history: (
+      <>
+        <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
+        <path d="M3 3v5h5m4-1v5l3 2" />
+      </>
+    ),
     bell: (
       <>
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
@@ -55,7 +132,10 @@ function ProfileIcon({
         <path d="M9.6 9a2.5 2.5 0 1 1 4.7 1.2c-.8 1.2-2.3 1.4-2.3 3.3M12 17h.01" />
       </>
     ),
-    logout: <path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />,
+    logout: (
+      <path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />
+    ),
+    chevron: <path d="m9 18 6-6-6-6" />,
   };
 
   return (
@@ -74,49 +154,70 @@ function ProfileIcon({
   );
 }
 
-function ProfileSection({
+function ProfileStat({
+  icon,
+  value,
+  label,
+}: {
+  icon: ProfileIconName;
+  value: string;
+  label: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-black/[0.04] bg-white p-3.5 shadow-sm sm:p-4">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-yellow/20 text-brand-dark">
+        <ProfileIcon name={icon} />
+      </span>
+      <span className="min-w-0">
+        <strong className="block truncate text-xl font-black leading-none">
+          {value}
+        </strong>
+        <span className="mt-1 block truncate text-[11px] font-semibold text-text-secondary">
+          {label}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function SectionCard({
   title,
+  action,
   children,
 }: {
   title: string;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section className="mt-6">
-      <h2 className="text-base font-black">{title}</h2>
-      <div className="mt-3 overflow-hidden rounded-[24px] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.05)]">
+    <section className="mt-5">
+      <div className="mb-2 flex items-center justify-between gap-3 px-1">
+        <h2 className="text-[15px] font-black">{title}</h2>
+        {action}
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-black/[0.04] bg-white shadow-sm">
         {children}
       </div>
     </section>
   );
 }
 
-function InfoRow({
-  icon,
-  label,
-  value,
-  last = false,
-}: {
-  icon: ProfileIconName;
-  label: string;
-  value: string;
-  last?: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-center gap-4 px-4 py-4 ${
-        last ? '' : 'border-b border-surface'
-      }`}
-    >
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg text-text-secondary">
-        <ProfileIcon name={icon} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold text-text-tertiary">{label}</p>
-        <p className="mt-0.5 truncate text-[15px] font-bold">{value}</p>
-      </div>
-    </div>
-  );
+function getErrorMessage(error: unknown): string {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'response' in error &&
+    typeof error.response === 'object' &&
+    error.response !== null &&
+    'data' in error.response &&
+    typeof error.response.data === 'object' &&
+    error.response.data !== null &&
+    'message' in error.response.data &&
+    typeof error.response.data.message === 'string'
+  ) {
+    return error.response.data.message;
+  }
+  return error instanceof Error ? error.message : 'Une erreur est survenue.';
 }
 
 export default function CourierProfilePage({
@@ -126,28 +227,46 @@ export default function CourierProfilePage({
   roleLabel?: string;
   fallbackName?: string;
 }) {
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const updateUser = useAuthStore((state) => state.updateUser);
+  const clearCart = useCartStore((state) => state.clear);
   const showToast = useToastStore((state) => state.show);
   const navigate = useNavigate();
   const { enableSound, audioUnlocked } = usePersistentRingtone();
+  const isCourier = user?.role === 'courier';
+  const [stats, setStats] = useState<CourierStats | null>(null);
+  const [statsLoaded, setStatsLoaded] = useState(false);
+  const [statsError, setStatsError] = useState('');
+  const [activeOnDemand, setActiveOnDemand] = useState(false);
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     typeof Notification !== 'undefined' &&
       Notification.permission === 'granted',
   );
   const [notificationsBusy, setNotificationsBusy] = useState(false);
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [phoneEditOpen, setPhoneEditOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
+  const [phoneSaving, setPhoneSaving] = useState(false);
+  const [phone, setPhone] = useState(user?.phone ?? '');
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatar);
   const [serviceWorkersActive, setServiceWorkersActive] = useState(false);
   const [fcmTokenRegistered, setFcmTokenRegistered] = useState(false);
   const [fcmTokenCount, setFcmTokenCount] = useState(0);
   const [fcmTokenPreview, setFcmTokenPreview] = useState('');
   const [showIosInstallInstructions, setShowIosInstallInstructions] =
     useState(false);
+  const statsLoading = isCourier && !statsLoaded;
 
   const applyFcmDiagnostics = useCallback(
-    (diagnosticUser: NotificationDiagnosticUser) => {
+    (diagnosticUser: {
+      fcmToken?: string | null;
+      fcmTokens?: string[];
+    }) => {
       const tokens = [
         ...new Set(
           [diagnosticUser.fcmToken, ...(diagnosticUser.fcmTokens ?? [])].filter(
@@ -166,13 +285,41 @@ export default function CourierProfilePage({
   );
 
   useEffect(() => {
+    if (!isCourier) {
+      return;
+    }
+
+    let active = true;
+    Promise.all([fetchCourierStats(), fetchActiveCourierOnDemandDelivery()])
+      .then(([nextStats, onDemandDelivery]) => {
+        if (!active) return;
+        setStats(nextStats);
+        setActiveOnDemand(Boolean(onDemandDelivery));
+        setStatsError('');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const message = getErrorMessage(error);
+        setStatsError(message);
+        showToast(message, 'error');
+      })
+      .finally(() => {
+        if (active) setStatsLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isCourier, showToast]);
+
+  useEffect(() => {
     let active = true;
     const loadDiagnostics = async () => {
-      if ('serviceWorker' in navigator) {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        if (active) setServiceWorkersActive(registrations.length > 0);
-      }
       try {
+        if ('serviceWorker' in navigator) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          if (active) setServiceWorkersActive(registrations.length > 0);
+        }
         const diagnosticUser = await fetchNotificationDiagnosticUser();
         if (active) applyFcmDiagnostics(diagnosticUser);
       } catch {
@@ -196,18 +343,7 @@ export default function CourierProfilePage({
       if (typeof Notification === 'undefined') {
         throw new Error('Les notifications Web ne sont pas prises en charge.');
       }
-      const permissionRequest =
-        Notification.permission === 'granted'
-          ? Promise.resolve(Notification.permission)
-          : Notification.requestPermission();
-      const permission = await permissionRequest;
-      if (permission !== 'granted') {
-        setNotificationsEnabled(false);
-        showToast('Autorisation de notification refusée.', 'error');
-        return;
-      }
-
-      const token = await getFcmTokenAndRegister();
+      const token = await requestNotificationPermissionAndGetToken();
       if (token) {
         setNotificationsEnabled(true);
         applyFcmDiagnostics(await fetchNotificationDiagnosticUser());
@@ -216,51 +352,119 @@ export default function CourierProfilePage({
         setNotificationsEnabled(false);
         showToast('Autorisation de notification refusée.', 'error');
       }
-    } catch (error) {
+    } catch (error: unknown) {
       setNotificationsEnabled(false);
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Impossible d'activer les notifications.",
-        'error',
-      );
+      showToast(getErrorMessage(error), 'error');
     } finally {
       setNotificationsBusy(false);
     }
   }
 
+  function toggleNotifications() {
+    if (!notificationsEnabled) {
+      void enableNotifications();
+      return;
+    }
+    setNotificationsEnabled(false);
+    showToast('Notifications désactivées dans cette application.');
+  }
+
   async function saveAvatar(avatar: string) {
+    const previousAvatar = user?.avatar;
+    setAvatarPreview(avatar);
     setAvatarSaving(true);
     try {
       const updatedUser = await updateMyAvatar(avatar);
       updateUser(updatedUser);
+      setAvatarPreview(updatedUser.avatar);
+      setPhotoOpen(false);
       showToast('Photo de profil mise à jour.');
-    } catch (error) {
-      const message =
-        typeof error === 'object' &&
-        error !== null &&
-        'response' in error &&
-        typeof error.response === 'object' &&
-        error.response !== null &&
-        'data' in error.response &&
-        typeof error.response.data === 'object' &&
-        error.response.data !== null &&
-        'message' in error.response.data &&
-        typeof error.response.data.message === 'string'
-          ? error.response.data.message
-          : error instanceof Error
-            ? error.message
-            : 'Impossible de mettre à jour la photo de profil.';
-      showToast(message, 'error');
+    } catch (error: unknown) {
+      setAvatarPreview(previousAvatar);
+      showToast(getErrorMessage(error), 'error');
       throw error;
     } finally {
       setAvatarSaving(false);
     }
   }
 
-  function confirmLogout() {
-    logout();
-    navigate('/login', { replace: true });
+  async function savePhone(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const normalizedPhone = phone.replace(/\s/g, '');
+    if (!/^\+?[0-9]{8,15}$/.test(normalizedPhone)) {
+      showToast('Saisissez un numéro valide (8 à 15 chiffres).', 'error');
+      return;
+    }
+
+    setPhoneSaving(true);
+    try {
+      const updatedUser = await updateMyPhone(normalizedPhone);
+      updateUser(updatedUser);
+      setPhoneEditOpen(false);
+      showToast('Téléphone mis à jour.');
+    } catch (error: unknown) {
+      showToast(getErrorMessage(error), 'error');
+    } finally {
+      setPhoneSaving(false);
+    }
+  }
+
+  async function toggleAvailability() {
+    if (!stats || availabilityBusy || activeOnDemand) return;
+    const nextAvailability = !stats.isAvailable;
+    setAvailabilityBusy(true);
+    setStatsError('');
+    try {
+      let location: { lat: number; lng: number } | undefined;
+      let locationUnavailable = false;
+
+      if (nextAvailability) {
+        if (
+          typeof navigator === 'undefined' ||
+          !navigator.geolocation
+        ) {
+          locationUnavailable = true;
+        } else {
+          try {
+            const position = await new Promise<GeolocationPosition>(
+              (resolve, reject) => {
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                  enableHighAccuracy: true,
+                  maximumAge: 30_000,
+                  timeout: 15_000,
+                });
+              },
+            );
+            location = {
+              lat: position.coords.latitude,
+              lng: position.coords.longitude,
+            };
+          } catch {
+            locationUnavailable = true;
+          }
+        }
+      }
+
+      await setCourierAvailability(nextAvailability, location);
+      setStats((current) =>
+        current ? { ...current, isAvailable: nextAvailability } : current,
+      );
+      if (nextAvailability && locationUnavailable) {
+        showToast(
+          'Vous êtes en ligne. Autorisez la localisation pour améliorer le suivi.',
+        );
+      } else {
+        showToast(
+          nextAvailability ? 'Vous êtes en ligne.' : 'Vous êtes hors ligne.',
+        );
+      }
+    } catch (error: unknown) {
+      const message = getErrorMessage(error);
+      setStatsError(message);
+      showToast(message, 'error');
+    } finally {
+      setAvailabilityBusy(false);
+    }
   }
 
   async function testRingtone() {
@@ -273,96 +477,340 @@ export default function CourierProfilePage({
 
   async function testNotification() {
     const sent = await showWebNotification('Test', { body: 'Test' });
-    showToast(sent ? 'Notification testée.' : 'Permission ou PWA requise.', sent ? 'success' : 'error');
+    showToast(
+      sent ? 'Notification testée.' : 'Permission ou PWA requise.',
+      sent ? 'success' : 'error',
+    );
   }
 
+  function confirmLogout() {
+    clearCart();
+    logout();
+    navigate('/login', { replace: true });
+  }
+
+  const currentLanguage = i18n.resolvedLanguage ?? i18n.language ?? 'fr';
+  const isAvailable = stats?.isAvailable ?? false;
+  const roleBadgeClass =
+    user?.role === 'courier'
+      ? 'bg-success/15 text-success'
+      : 'bg-brand-yellow/25 text-brand-dark';
+
   return (
-    <main className="min-h-screen bg-bg pb-8 text-ink-black">
-      <header className="rounded-b-[40px] bg-white px-5 pb-[30px] pt-[70px] shadow-[0_10px_20px_rgba(0,0,0,0.03)]">
-        <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
-          <div className="rounded-full bg-gradient-to-br from-brand-yellow via-brand-orange to-brand-dark p-1 shadow-[0_6px_20px_rgba(255,193,7,0.35)]">
-            <Avatar
-              src={user?.avatar}
-              name={user?.name ?? fallbackName}
-              size="lg"
-              className="bg-white text-brand-dark"
-            />
-          </div>
-          <h1 className="mt-4 text-2xl font-black tracking-tight">
-            {user?.name ?? fallbackName}
-          </h1>
-          <p className="mt-1 text-sm font-medium text-text-secondary">
-            {user?.email ?? ''}
-          </p>
-          <span className="mt-4 rounded-full bg-ink-black px-4 py-2 text-xs font-black tracking-wider text-brand-yellow">
-            {roleLabel}
+    <main className="min-h-screen overflow-x-hidden bg-[#F7F7F7] pb-10 text-ink-black">
+      <header className="relative h-[180px] overflow-visible rounded-b-[32px] bg-gradient-to-r from-brand-yellow via-brand-orange to-brand-dark">
+        <div className="mx-auto flex max-w-2xl items-start justify-between px-5 pt-5">
+          <button
+            type="button"
+            onClick={() => navigate(isCourier ? '/courier' : '/merchant')}
+            aria-label="Retour au tableau de bord"
+            className="grid h-11 w-11 place-items-center rounded-full bg-white/90 shadow-md backdrop-blur"
+          >
+            <ProfileIcon name="back" className="rtl-mirror h-6 w-6" />
+          </button>
+          <span className="rounded-full bg-white/90 px-3 py-2 text-[11px] font-black tracking-wide shadow-md">
+            {t('profile.myProfile').toUpperCase()}
           </span>
-          <div className="mt-5 w-full max-w-xs text-left">
-            <ImageUploader
-              imageUrl={user?.avatar}
-              onUploadSuccess={saveAvatar}
-              buttonLabel="Changer ma photo"
-            />
-            {avatarSaving && (
-              <p className="mt-2 text-center text-xs font-semibold text-text-secondary" role="status">
-                Mise à jour du profil...
-              </p>
-            )}
-          </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-2xl px-5">
-        <ProfileSection title="Informations personnelles">
-          <InfoRow icon="person" label="Nom complet" value={user?.name ?? ''} />
-          <InfoRow icon="email" label="Email" value={user?.email ?? ''} />
-          <InfoRow
-            icon="phone"
-            label="Téléphone"
-            value={user?.phone ?? 'Non renseigné'}
-            last
+      <section className="relative z-10 mx-auto -mt-[88px] max-w-2xl px-4 text-center">
+        <div className="mx-auto w-fit rounded-full border-[5px] border-[#F7F7F7] bg-white shadow-md">
+          <Avatar
+            src={avatarPreview ?? user?.avatar}
+            name={user?.name ?? fallbackName}
+            size="lg"
+            className="h-[96px] w-[96px] bg-brand-yellow text-2xl"
           />
-        </ProfileSection>
+        </div>
+        <button
+          type="button"
+          onClick={() => setPhotoOpen(true)}
+          className="relative mx-auto -mt-3 flex h-9 items-center gap-1.5 rounded-full border-4 border-[#F7F7F7] bg-ink-black px-3 text-xs font-black text-white shadow-sm"
+        >
+          <ProfileIcon name="camera" className="h-4 w-4" />
+          Modifier ma photo
+        </button>
+        {avatarSaving && (
+          <p className="mt-2 text-xs font-semibold text-text-secondary" role="status">
+            Mise à jour du profil...
+          </p>
+        )}
+        <h1 className="mt-3 truncate px-4 text-2xl font-black tracking-tight">
+          {user?.name ?? fallbackName}
+        </h1>
+        <p className="mt-1 truncate px-4 text-sm font-medium text-text-secondary">
+          {user?.email ?? ''}
+        </p>
+        <span
+          className={`mt-3 inline-flex rounded-full px-3.5 py-1.5 text-[10px] font-black tracking-[0.14em] ${roleBadgeClass}`}
+        >
+          {roleLabel}
+        </span>
+      </section>
 
-        <ProfileSection title="Paramètres">
-          <div className="flex items-center gap-4 px-4 py-3.5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg">
+      <div className="mx-auto max-w-2xl px-4">
+        {isCourier && (
+          <>
+            <section className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <ProfileStat
+                icon="delivery"
+                value={
+                  statsLoading
+                    ? '…'
+                    : String(stats?.deliveriesToday ?? '—')
+                }
+                label="Livraisons aujourd’hui"
+              />
+              <ProfileStat
+                icon="wallet"
+                value={
+                  statsLoading
+                    ? '…'
+                    : stats
+                      ? `${stats.earningsToday.toFixed(2)} DT`
+                      : '—'
+                }
+                label="Gains aujourd’hui"
+              />
+              <ProfileStat
+                icon="star"
+                value={
+                  statsLoading
+                    ? '…'
+                    : stats?.ratingCount
+                      ? stats.ratingAvg.toFixed(1)
+                      : '—'
+                }
+                label="Note moyenne"
+              />
+            </section>
+            <p className="mt-2 px-1 text-right text-[11px] font-semibold text-text-secondary">
+              {stats?.totalDeliveries ?? 0} livraisons au total
+            </p>
+          </>
+        )}
+
+        <SectionCard
+          title={t('profile.personalInfo')}
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setPhone(user?.phone ?? '');
+                setPhoneEditOpen(true);
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand-yellow/25 px-3 text-xs font-black text-brand-dark"
+            >
+              <ProfileIcon name="edit" className="h-4 w-4" />
+              Modifier
+            </button>
+          }
+        >
+          {[
+            {
+              icon: 'person' as ProfileIconName,
+              label: 'Nom complet',
+              value: user?.name ?? '',
+            },
+            {
+              icon: 'email' as ProfileIconName,
+              label: 'Email',
+              value: user?.email ?? '',
+            },
+          ].map((row) => (
+            <div
+              key={row.label}
+              className="flex items-center gap-3 border-b border-surface px-4 py-3.5"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-text-secondary">
+                <ProfileIcon name={row.icon} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-semibold text-text-tertiary">
+                  {row.label}
+                </span>
+                <span className="mt-0.5 block truncate text-sm font-bold">
+                  {row.value}
+                </span>
+              </span>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              setPhone(user?.phone ?? '');
+              setPhoneEditOpen(true);
+            }}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+          >
+            <span
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${
+                user?.phone
+                  ? 'bg-[#F5F5F5] text-text-secondary'
+                  : 'bg-brand-orange/10 text-brand-dark'
+              }`}
+            >
+              <ProfileIcon name="phone" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-semibold text-text-tertiary">
+                {t('profile.phone')}
+              </span>
+              <span
+                className={`mt-0.5 block truncate text-sm font-bold ${
+                  user?.phone ? '' : 'text-brand-dark'
+                }`}
+              >
+                {user?.phone || t('profile.addPhone')}
+              </span>
+            </span>
+            <ProfileIcon name="chevron" className="rtl-mirror h-5 w-5 text-text-tertiary" />
+          </button>
+        </SectionCard>
+
+        {isCourier && (
+          <>
+            <SectionCard title="Ma disponibilité">
+              <div className="flex items-center gap-3 px-4 py-4">
+                <span
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${
+                    isAvailable
+                      ? 'bg-success/10 text-success'
+                      : 'bg-[#F5F5F5] text-text-secondary'
+                  }`}
+                >
+                  <ProfileIcon name="availability" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-black">
+                    {isAvailable ? 'En ligne' : 'Hors ligne'}
+                  </span>
+                  <span className="mt-0.5 block text-xs font-medium text-text-secondary">
+                    {isAvailable
+                      ? 'Vous recevez des commandes'
+                      : 'Vous ne recevez pas de commandes'}
+                  </span>
+                  {activeOnDemand && (
+                    <span className="mt-1 block text-[11px] font-semibold text-text-tertiary">
+                      La disponibilité est verrouillée pendant une livraison à la demande.
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isAvailable}
+                  aria-label={isAvailable ? 'Passer hors ligne' : 'Passer en ligne'}
+                  disabled={
+                    statsLoading ||
+                    availabilityBusy ||
+                    !stats ||
+                    activeOnDemand
+                  }
+                  onClick={() => void toggleAvailability()}
+                  className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    isAvailable ? 'bg-success' : 'bg-gray-300'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
+                      isAvailable ? 'start-[25px]' : 'start-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              {availabilityBusy && (
+                <p className="border-t border-surface px-4 py-2 text-xs font-semibold text-text-secondary">
+                  Mise à jour...
+                </p>
+              )}
+              {statsError && (
+                <p
+                  className="border-t border-danger/10 bg-danger/5 px-4 py-2 text-xs font-semibold text-danger"
+                  role="alert"
+                >
+                  {statsError}
+                </p>
+              )}
+            </SectionCard>
+
+            <SectionCard title="Mes activités">
+              <button
+                type="button"
+                onClick={() => navigate('/courier/requests')}
+                className="flex w-full items-center gap-3 border-b border-surface px-4 py-3.5 text-left"
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-yellow/20 text-brand-dark">
+                  <ProfileIcon name="requests" />
+                </span>
+                <span className="flex-1 text-sm font-bold">Mes demandes</span>
+                <ProfileIcon name="chevron" className="rtl-mirror h-5 w-5 text-text-tertiary" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/courier/history')}
+                className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-orange/10 text-brand-dark">
+                  <ProfileIcon name="history" />
+                </span>
+                <span className="flex-1 text-sm font-bold">Historique</span>
+                <ProfileIcon name="chevron" className="rtl-mirror h-5 w-5 text-text-tertiary" />
+              </button>
+            </SectionCard>
+          </>
+        )}
+
+        <SectionCard title={t('profile.settings')}>
+          <div className="flex items-center gap-3 border-b border-surface px-4 py-3.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5]">
               <ProfileIcon name="bell" />
             </span>
-            <span className="flex-1 text-[15px] font-bold">Notifications</span>
+            <span className="flex-1 text-sm font-bold">
+              {t('profile.notifications')}
+            </span>
             <button
               type="button"
               role="switch"
               aria-checked={notificationsEnabled}
-              aria-label={notificationsEnabled ? 'Notifications activées' : 'Autoriser les notifications'}
-              disabled={notificationsBusy || notificationsEnabled}
-              onClick={() => void enableNotifications()}
-              className={`min-h-8 rounded-full px-3 text-xs font-black transition-colors disabled:cursor-default ${
+              aria-label={
                 notificationsEnabled
-                  ? 'bg-success/10 text-success'
-                  : 'bg-brand-yellow text-ink-black'
+                  ? 'Notifications activées'
+                  : 'Activer les notifications'
+              }
+              disabled={notificationsBusy}
+              onClick={toggleNotifications}
+              className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors disabled:opacity-60 ${
+                notificationsEnabled ? 'bg-success' : 'bg-gray-300'
               }`}
             >
-              {notificationsBusy
-                ? 'Activation...'
-                : notificationsEnabled
-                  ? 'Notifications activées'
-                  : 'Autoriser les notifications'}
+              <span
+                className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
+                  notificationsEnabled ? 'start-[25px]' : 'start-1'
+                }`}
+              />
             </button>
           </div>
-          <div className="flex w-full items-center gap-4 border-t border-surface px-4 py-4 text-left">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg">
+          <button
+            type="button"
+            onClick={() => setLanguageOpen(true)}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5]">
               <ProfileIcon name="language" />
             </span>
-            <span className="flex-1 text-[15px] font-bold">Langue</span>
-            <span className="text-sm font-semibold text-text-tertiary">
-              Français
+            <span className="flex-1 text-sm font-bold">
+              {t('profile.language')}
             </span>
-            <span className="text-xl text-text-tertiary">›</span>
-          </div>
-        </ProfileSection>
+            <span className="text-xs font-black text-text-secondary">
+              {currentLanguage.toUpperCase()}
+            </span>
+            <ProfileIcon name="chevron" className="rtl-mirror h-5 w-5 text-text-tertiary" />
+          </button>
+        </SectionCard>
 
-        <ProfileSection title="Diagnostic des notifications">
+        <SectionCard title="Diagnostic des notifications">
           {[
             ['PWA installée', isStandalone()],
             [
@@ -371,18 +819,21 @@ export default function CourierProfilePage({
                 Notification.permission === 'granted',
             ],
             ['Service Worker actif', serviceWorkersActive],
-            [
-              'Son autorisé',
-              audioUnlocked,
-            ],
+            ['Son autorisé', audioUnlocked],
             ['FCM token enregistré', fcmTokenRegistered],
           ].map(([label, enabled]) => (
             <div
               key={String(label)}
-              className="flex items-center justify-between border-b border-surface px-4 py-3"
+              className="flex items-center justify-between gap-3 border-b border-surface px-4 py-3"
             >
               <span className="text-sm font-bold">{String(label)}</span>
-              <span className={enabled ? 'font-black text-success' : 'font-black text-danger'}>
+              <span
+                className={
+                  enabled
+                    ? 'shrink-0 font-black text-success'
+                    : 'shrink-0 font-black text-danger'
+                }
+              >
                 {enabled ? '✓' : '✗'}
               </span>
             </div>
@@ -416,7 +867,7 @@ export default function CourierProfilePage({
               {notificationsBusy
                 ? 'Réenregistrement...'
                 : !notificationsEnabled
-                  ? 'Autoriser les notifications'
+                  ? 'Activer les notifications'
                   : fcmTokenRegistered
                     ? 'Réenregistrer les notifications'
                     : 'Enregistrer les notifications'}
@@ -433,7 +884,7 @@ export default function CourierProfilePage({
               Installer sur l’écran d’accueil
             </button>
           )}
-          <div className="flex gap-2 p-4">
+          <div className="flex flex-col gap-2 p-4 sm:flex-row">
             <button
               type="button"
               onClick={() => void testRingtone()}
@@ -452,14 +903,14 @@ export default function CourierProfilePage({
           <button
             type="button"
             onClick={() => void enableSound()}
-            className="mx-4 mb-4 min-h-11 rounded-[12px] border border-brand-yellow bg-brand-yellow/10 text-xs font-black"
+            className="mx-4 mb-4 min-h-11 rounded-[12px] border border-brand-yellow bg-brand-yellow/10 px-4 text-xs font-black"
           >
             Activer le son
           </button>
-        </ProfileSection>
+        </SectionCard>
 
         {isIOS() && showIosInstallInstructions && (
-          <ProfileSection title="Comment recevoir les notifications sur iPhone">
+          <SectionCard title="Comment recevoir les notifications sur iPhone">
             {[
               'Ouvrir Safari (pas Chrome)',
               'Aller sur haw-jeyek.vercel.app',
@@ -478,66 +929,207 @@ export default function CourierProfilePage({
                 <span className="pt-1 text-sm font-bold">{step}</span>
               </div>
             ))}
-          </ProfileSection>
+          </SectionCard>
         )}
 
-        <ProfileSection title="Support">
+        <SectionCard title="Support">
           <button
             type="button"
             onClick={() => showToast('Centre d’aide bientôt disponible.')}
-            className="flex w-full items-center gap-4 px-4 py-4 text-left"
+            className="flex w-full items-center gap-3 px-4 py-4 text-left"
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5]">
               <ProfileIcon name="help" />
             </span>
-            <span className="flex-1 text-[15px] font-bold">Centre d’aide</span>
-            <span className="text-xl text-text-tertiary">›</span>
+            <span className="flex-1 text-sm font-bold">Centre d’aide</span>
+            <ProfileIcon name="chevron" className="rtl-mirror h-5 w-5 text-text-tertiary" />
           </button>
-        </ProfileSection>
+        </SectionCard>
 
-        <button
-          type="button"
-          onClick={() => setShowLogoutConfirmation(true)}
-          className="mt-8 flex h-14 w-full items-center justify-center gap-2 rounded-[14px] bg-danger/10 font-extrabold text-danger"
-        >
-          <ProfileIcon name="logout" />
-          Déconnexion
-        </button>
-        <p className="mt-6 text-center text-xs font-semibold text-text-tertiary">
-          HawJeyek v1.0.0
-        </p>
+        <section className="mt-6">
+          <button
+            type="button"
+            onClick={() => setShowLogoutConfirmation(true)}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-danger/20 bg-white text-sm font-black text-danger shadow-sm"
+          >
+            <ProfileIcon name="logout" />
+            {t('profile.logout')}
+          </button>
+          <p className="mt-5 text-center text-xs font-semibold text-text-tertiary">
+            HawJeyek v1.0.0
+          </p>
+        </section>
       </div>
 
-      {showLogoutConfirmation && (
+      {photoOpen && (
         <div
-          className="fixed inset-0 z-[60] grid place-items-center bg-black/40 px-5"
-          onClick={() => setShowLogoutConfirmation(false)}
+          className="fixed inset-0 z-[70] grid place-items-end bg-black/45 sm:place-items-center"
+          onMouseDown={(event) =>
+            event.target === event.currentTarget &&
+            !avatarSaving &&
+            setPhotoOpen(false)
+          }
         >
           <section
             role="dialog"
             aria-modal="true"
-            aria-labelledby="logout-title"
-            className="w-full max-w-sm rounded-[18px] bg-white p-5"
-            onClick={(event) => event.stopPropagation()}
+            aria-labelledby="photo-title"
+            className="w-full max-w-md rounded-t-[28px] bg-white p-5 pb-8 shadow-2xl sm:rounded-[28px]"
           >
-            <h2 id="logout-title" className="text-lg font-extrabold">
-              Déconnexion
+            <h2 id="photo-title" className="text-lg font-black">
+              Modifier ma photo
             </h2>
-            <p className="mt-2 text-sm text-text-secondary">
-              Voulez-vous vraiment vous déconnecter ?
+            <div className="mt-4">
+              <ImageUploader
+                imageUrl={avatarPreview}
+                onUploadSuccess={saveAvatar}
+                buttonLabel="Choisir une photo"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setPhotoOpen(false)}
+              disabled={avatarSaving}
+              className="mt-4 h-12 w-full rounded-[14px] border border-gray-200 text-sm font-bold disabled:opacity-60"
+            >
+              {t('common.close')}
+            </button>
+          </section>
+        </div>
+      )}
+
+      {phoneEditOpen && (
+        <div
+          className="fixed inset-0 z-[70] grid place-items-end bg-black/45 px-0 sm:place-items-center sm:px-5"
+          onMouseDown={(event) =>
+            event.target === event.currentTarget &&
+            !phoneSaving &&
+            setPhoneEditOpen(false)
+          }
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="phone-title"
+            className="w-full max-w-md rounded-t-[28px] bg-white p-5 pb-8 shadow-2xl sm:rounded-[28px]"
+          >
+            <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-gray-300 sm:hidden" />
+            <h2 id="phone-title" className="text-xl font-black">
+              Modifier le téléphone
+            </h2>
+            <form onSubmit={savePhone} className="mt-5 space-y-4">
+              <label className="block text-xs font-black text-text-secondary">
+                {t('profile.phone')}
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  placeholder="+216 12 345 678"
+                  required
+                  className="mt-2 h-12 w-full rounded-xl border border-gray-200 px-4 text-sm font-bold text-ink-black outline-none focus:border-brand-orange"
+                />
+              </label>
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPhoneEditOpen(false)}
+                  disabled={phoneSaving}
+                  className="h-12 flex-1 rounded-[14px] border border-gray-200 text-sm font-bold"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={phoneSaving}
+                  className="h-12 flex-[2] rounded-[14px] bg-gradient-to-r from-brand-yellow via-brand-orange to-brand-dark text-sm font-black text-ink-black disabled:opacity-60"
+                >
+                  {phoneSaving ? t('common.loading') : t('common.save')}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {languageOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end bg-black/45 sm:items-center sm:px-5"
+          onMouseDown={(event) =>
+            event.target === event.currentTarget && setLanguageOpen(false)
+          }
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="language-title"
+            className="w-full rounded-t-[28px] bg-white px-5 pb-8 pt-4 shadow-2xl sm:mx-auto sm:max-w-md sm:rounded-[28px]"
+          >
+            <div className="mx-auto h-1 w-10 rounded-full bg-gray-300 sm:hidden" />
+            <h2 id="language-title" className="mt-5 text-center text-lg font-black">
+              {t('profile.chooseLanguage')}
+            </h2>
+            <div className="mx-auto mt-3 max-w-md">
+              {(['fr', 'ar', 'en'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem('hawjeyek_lang', option);
+                    void i18n.changeLanguage(option);
+                    setLanguageOpen(false);
+                    showToast(
+                      `${t('profile.language')} : ${option.toUpperCase()}`,
+                    );
+                  }}
+                  className="flex h-12 w-full items-center justify-between border-b border-surface px-2 text-sm font-bold"
+                >
+                  {option === 'fr'
+                    ? 'Français'
+                    : option === 'ar'
+                      ? 'العربية'
+                      : 'English'}
+                  {currentLanguage.startsWith(option) && (
+                    <span className="text-brand-dark">✓</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {showLogoutConfirmation && (
+        <div
+          className="fixed inset-0 z-[70] grid place-items-center bg-black/45 px-5"
+          onMouseDown={(event) =>
+            event.target === event.currentTarget &&
+            setShowLogoutConfirmation(false)
+          }
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="logout-title"
+            className="w-full max-w-sm rounded-[20px] bg-white p-5 shadow-2xl"
+          >
+            <h2 id="logout-title" className="text-lg font-black">
+              {t('profile.logoutConfirm')}
+            </h2>
+            <p className="mt-2 text-sm font-medium text-text-secondary">
+              {t('profile.logoutDescription')}
             </p>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex gap-3">
               <button
                 type="button"
                 onClick={() => setShowLogoutConfirmation(false)}
-                className="rounded-[14px] px-4 py-2.5 font-bold text-text-secondary"
+                className="h-12 flex-1 rounded-[14px] border border-gray-200 text-sm font-bold"
               >
-                Annuler
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={confirmLogout}
-                className="rounded-[14px] bg-danger px-4 py-2.5 font-bold text-white"
+                className="h-12 flex-1 rounded-[14px] bg-danger text-sm font-black text-white"
               >
                 Oui
               </button>
